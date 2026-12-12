@@ -31,6 +31,7 @@ export function Chat({
   error,
   emptyText,
   blocked,
+  older,
 }: {
   messages: Message[] | undefined;
   loading: boolean;
@@ -42,11 +43,16 @@ export function Chat({
   emptyText: string;
   /** Shown instead of the message box, for people who can't send here. */
   blocked?: ReactNode;
+  /** Earlier messages, a page at a time. Only the newest page loads at first. */
+  older?: { hasOlder: boolean; loadOlder: () => void; loadingOlder: boolean; error?: string };
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [text, setText] = useState('');
+  // Follow the conversation down only when a newer message arrives, not when earlier ones load above.
+  const newestShown = useRef<number | null>(null);
+  const newest = messages?.length ? messages[messages.length - 1].id : null;
 
   const [failed, setFailed] = useState<Outgoing[]>([]);
 
@@ -71,10 +77,20 @@ export function Chat({
       <ScrollView
         ref={scroll}
         style={{ flex: 1 }}
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={() => {
+          if (newest === newestShown.current) return;
+          newestShown.current = newest;
+          scroll.current?.scrollToEnd({ animated: false });
+        }}
         contentContainerStyle={{ padding: space[4], alignItems: 'center', flexGrow: 1, justifyContent: 'flex-end' }}>
         <View style={{ width: '100%', maxWidth: 720 }}>
           {loading ? <Loading /> : null}
+          {!loading && older?.hasOlder ? (
+            <View style={{ alignItems: 'center', gap: space[1], marginBottom: space[2] }}>
+              <Button size="sm" variant="secondary" label="Load earlier messages" onPress={older.loadOlder} loading={older.loadingOlder} />
+              <ErrorNote message={older.error} />
+            </View>
+          ) : null}
           {!loading && messages?.length === 0 ? (
             <T v="small" tone="text2" style={{ textAlign: 'center', padding: space[8] }}>
               {emptyText}

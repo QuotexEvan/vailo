@@ -43,6 +43,7 @@ import {
   useMeetingPoint,
   useEventLive,
   useEventMessages,
+  useOlderEventMessages,
 } from '@/lib/api';
 import { useAuth, useRequireAuth } from '@/lib/auth';
 import { DIFFICULTY, EXPERIENCE, MIN_LEVEL, region as regionOf, routeOf } from '@/lib/catalog';
@@ -964,6 +965,7 @@ function Questions({ event }: { event: Event }) {
   const { userId } = useAuth();
   const requireAuth = useRequireAuth();
   const messages = useEventMessages(event.id, 'public');
+  const older = useOlderEventMessages(event.id, 'public');
   const send = useSendEventMessage(event.id, 'public', userId);
   const [clientId, setClientId] = useState(requestId);
   const [text, setText] = useState('');
@@ -987,6 +989,12 @@ function Questions({ event }: { event: Event }) {
         Questions
       </SectionTitle>
       <View style={{ gap: space[5] }}>
+        {older.hasOlder ? (
+          <View style={{ alignItems: 'flex-start', gap: space[1] }}>
+            <Button size="sm" variant="secondary" label="Show earlier questions" onPress={older.loadOlder} loading={older.loadingOlder} />
+            <ErrorNote message={older.error} />
+          </View>
+        ) : null}
         {(messages.data ?? []).map((m) =>
           m.profile ? (
             <View key={m.id} style={[styles.row, { alignItems: 'flex-start' }]}>

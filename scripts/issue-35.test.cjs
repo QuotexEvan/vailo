@@ -76,3 +76,74 @@ test('share covers require both image headers and bytes and cap chunked bodies',
   body.set([255, 216, 255]);
   assert.equal(await fetchCover(cover, project), null);
 });
+
+// Chats load the newest page and step back on request (QA report: messages after 500).
+const messages = load('src/lib/messages.ts');
+const PAGE = messages.MESSAGE_PAGE;
+function thread(n, stamp = (i) => new Date(Date.UTC(2026, 11, 1) + i * 1000).toISOString()) {
+  return Array.from({ length: n }, (_, i) => ({ id: i + 1, user_id: 'qa', body: 'Line ' + (i + 1), created_at: stamp(i) }));
+}
+// Behaves like the PostgREST query: created_at <= at, newest first by time then id, limited.
+function server(rows) {
+  const calls = [];
+  const page = async (at, limit) => {
+    calls.push({ at, limit });
+    return rows.filter((m) => at == null || m.created_at <= at).sort((a, b) => -messages.byTime(a, b)).slice(0, limit);
+  };
+  return { page, calls };
+}
+async function readAll(rows) {
+  const { page } = server(rows);
+  let shown = await messages.latestMessages(page, undefined);
+  let more = shown.length >= PAGE;
+  // A page that only returns messages already shown would never finish; fail instead of hanging.
+  for (let pages = 0; more; pages++) {
+    assert.ok(pages < Math.ceil(rows.length / PAGE) + 2, 'Earlier pages stopped making progress');
+    ({ messages: shown, more } = await messages.olderMessages(page, shown));
+  }
+  return shown;
+}
+
+test('a fresh load shows the newest page of a 750-message chat, oldest first', async () => {
+  const { page, calls } = server(thread(750));
+  const shown = await messages.latestMessages(page, undefined);
+  assert.equal(shown.length, PAGE);
+  assert.deepEqual([shown[0].id, shown.at(-1).id], [551, 750]);
+  assert.deepEqual(calls, [{ at: null, limit: PAGE }]);
+});
+
+test('loading earlier pages reaches the first message with no gaps or repeats', async () => {
+  for (const n of [PAGE - 1, PAGE, PAGE + 1, 750]) {
+    assert.deepEqual((await readAll(thread(n))).map((m) => m.id), thread(n).map((m) => m.id), n + ' messages');
+  }
+});
+
+test('messages sharing a timestamp across a page boundary are neither lost nor repeated', async () => {
+  // Groups of seven share a second, and 300 in the middle share one timestamp.
+  const second = (i) => (i < 200 ? Math.floor(i / 7) : i < 500 ? 29 : 30 + Math.floor((i - 500) / 7));
+  const stamp = (i) => new Date(Date.UTC(2026, 11, 1) + second(i) * 1000).toISOString();
+  const rows = thread(750, stamp);
+  assert.deepEqual((await readAll(rows)).map((m) => m.id), rows.map((m) => m.id));
+});
+
+test('a refresh keeps earlier pages and adds new messages; after a long gap only the newest page stays', async () => {
+  const rows = thread(750);
+  const first = server(rows);
+  const loaded = (await messages.olderMessages(first.page, await messages.latestMessages(first.page, undefined))).messages;
+  assert.equal(loaded[0].id, 351);
+  const later = [...rows, ...thread(760).slice(750)];
+  const refreshed = await messages.latestMessages(server(later).page, loaded);
+  assert.deepEqual([refreshed[0].id, refreshed.at(-1).id, refreshed.length], [351, 760, 410]);
+  const muchLater = [...rows, ...thread(1200).slice(750)];
+  const reset = await messages.latestMessages(server(muchLater).page, loaded);
+  assert.deepEqual([reset[0].id, reset.at(-1).id], [1001, 1200]);
+});
+
+test('a message still sending stays at the end while earlier pages load', async () => {
+  const { page } = server(thread(750));
+  const shown = await messages.latestMessages(page, undefined);
+  const pending = { id: -1, user_id: 'qa', body: 'sending', created_at: new Date().toISOString(), pending: true };
+  const { messages: next } = await messages.olderMessages(page, [...shown, pending]);
+  assert.equal(next.at(-1), pending);
+  assert.equal(next.length, 2 * PAGE + 1);
+});

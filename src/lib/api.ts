@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { today } from './format';
+import { MESSAGE_PAGE, byTime, latestMessages, olderMessages, type MessagePage } from './messages';
 import { supabase } from './supabase';
 import { creditShare } from './share';
 import type {
@@ -158,7 +159,15 @@ export async function saveMeetingPoint(eventId: string, meeting: MeetingPoint | 
 // Per action, independent of render count. The database also deduplicates a lost response.
 export const requestId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
 
-export function useCreateEvent(draft = { key: requestId(), posted: new Map<string, string>() }) {
+/** One "Post trek" attempt and its retries. Make it once per form, e.g. useState(newCreateDraft). */
+export type CreateDraft = { key: string; posted: Map<string, string> };
+export const newCreateDraft = (): CreateDraft => ({ key: requestId(), posted: new Map() });
+
+/**
+ * The draft must outlive re-renders: a retry reuses its key, so a trek saved before a lost
+ * response is found again instead of posted twice.
+ */
+export function useCreateEvent(draft: CreateDraft) {
   const invalidate = useInvalidateEvent();
   return useMutation({
     mutationFn: async ({ meeting, ...input }: NewEvent & { host_id: string; meeting: MeetingPoint | null }) => {
@@ -719,7 +728,7 @@ function putMessage(qc: QueryClient, key: unknown[], msg: Message, replaceId?: n
     const rest = (old ?? []).filter((m) => m.id !== msg.id && m.id !== replaceId);
     // The sender's profile came with the first load; reuse it for a row that arrived on its own.
     const profile = msg.profile ?? (old ?? []).find((m) => m.user_id === msg.user_id && m.profile)?.profile;
-    return [...rest, { ...msg, profile }].sort((x, y) => Number(!!x.pending) - Number(!!y.pending) || x.created_at.localeCompare(y.created_at) || x.id - y.id);
+    return [...rest, { ...msg, profile }].sort((x, y) => Number(!!x.pending) - Number(!!y.pending) || byTime(x, y));
   });
 }
 
@@ -734,6 +743,53 @@ const pendingMessage = (userId: string, body: string): Message => ({
 });
 
 export type Outgoing = { body: string; clientId: string };
+
+/** A group chat or a trek's public questions, newest first, at or before `at`. */
+function eventMessagePage(eventId: string, channel: 'public' | 'group'): MessagePage {
+  return async (at, limit) => {
+    let q = supabase.from('messages').select('id, user_id, body, created_at, profile:profiles(*)')
+      .eq('event_id', eventId).eq('channel', channel);
+    if (at) q = q.lte('created_at', at);
+    return unwrap<Message[]>(await q.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit));
+  };
+}
+
+/** One direct conversation, newest first, at or before `at`. */
+function directMessagePage(me: string, other: string): MessagePage {
+  return async (at, limit) => {
+    let q = supabase.from('direct_messages').select('id, sender_id, body, created_at')
+      .or(`and(sender_id.eq.${me},recipient_id.eq.${other}),and(sender_id.eq.${other},recipient_id.eq.${me})`);
+    if (at) q = q.lte('created_at', at);
+    const rows = unwrap<{ id: number; sender_id: string; body: string; created_at: string }[]>(
+      await q.order('created_at', { ascending: false }).order('id', { ascending: false }).limit(limit));
+    return rows.map((r): Message => ({ id: r.id, user_id: r.sender_id, body: r.body, created_at: r.created_at }));
+  };
+}
+
+/** "Load earlier messages" for one cached chat. */
+function useOlder(key: unknown[], page: MessagePage) {
+  const qc = useQueryClient();
+  const [more, setMore] = useState<boolean | null>(null);
+  const load = useMutation({
+    mutationFn: () => olderMessages(page, qc.getQueryData<Message[]>(key)),
+    onSuccess: (result) => {
+      qc.setQueryData<Message[]>(key, result.messages);
+      setMore(result.more);
+    },
+  });
+  const shown = qc.getQueryData<Message[]>(key)?.filter((m) => !m.pending).length ?? 0;
+  // Until the first extra page, a full first page suggests there is more.
+  return { hasOlder: more ?? shown >= MESSAGE_PAGE, loadOlder: () => load.mutate(), loadingOlder: load.isPending, error: load.error?.message };
+}
+
+export function useOlderEventMessages(eventId: string, channel: 'public' | 'group') {
+  return useOlder(['messages', eventId, channel, useViewer()], eventMessagePage(eventId, channel));
+}
+
+export function useOlderDirectMessages(me: string, other: string) {
+  return useOlder(['dm', me, other], directMessagePage(me, other));
+}
+
 function outgoing(value: Outgoing | string) {
   return typeof value === 'string' ? { body: value, clientId: requestId() } : value;
 }
@@ -771,15 +827,9 @@ export function useEventMessages(eventId: string, channel: 'public' | 'group', e
   return useQuery({
     queryKey: key,
     enabled,
+    // Only the newest page each time; earlier pages the person loaded are kept.
     refetchInterval: 60_000,
-    queryFn: async () =>
-      (await allPages<Message>((from, to) => supabase
-          .from('messages')
-          .select('id, user_id, body, created_at, profile:profiles(*)')
-          .eq('event_id', eventId)
-          .eq('channel', channel)
-          .order('created_at', { ascending: false }).order('id', { ascending: false })
-          .range(from, to))).reverse(),
+    queryFn: () => latestMessages(eventMessagePage(eventId, channel), qc.getQueryData<Message[]>(key)),
   });
 }
 
@@ -838,16 +888,9 @@ export function useDirectMessages(me: string | null, other: string) {
   return useQuery({
     queryKey: ['dm', me, other],
     enabled: !!me,
+    // Only the newest page each time; earlier pages the person loaded are kept.
     refetchInterval: 60_000,
-    queryFn: async () => {
-      const rows = await allPages<{ id: number; sender_id: string; body: string; created_at: string }>((from, to) => supabase
-          .from('direct_messages')
-          .select('id, sender_id, body, created_at')
-          .or(`and(sender_id.eq.${me},recipient_id.eq.${other}),and(sender_id.eq.${other},recipient_id.eq.${me})`)
-          .order('created_at', { ascending: false }).order('id', { ascending: false })
-          .range(from, to));
-      return rows.reverse().map((r): Message => ({ id: r.id, user_id: r.sender_id, body: r.body, created_at: r.created_at }));
-    },
+    queryFn: () => latestMessages(directMessagePage(me!, other), qc.getQueryData<Message[]>(['dm', me, other])),
   });
 }
 
@@ -1214,13 +1257,29 @@ export function useNotificationsLive(userId: string | null) {
   }, [userId, qc]);
 }
 
+export const NOTIFICATION_PAGE = 50;
+
+/** Newest first, a page at a time. The unread badge counts on the server, so it covers every page. */
 export function useNotifications(userId: string | null) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ['notifications', userId],
     enabled: !!userId,
     refetchInterval: 60000,
-    queryFn: () => allPages<Notification>((from, to) => supabase.from('notifications').select('*')
-      .eq('user_id', userId!).order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to)),
+    initialPageParam: null as { created_at: string; id: number } | null,
+    queryFn: async ({ pageParam }) => {
+      let q = supabase.from('notifications').select('*').eq('user_id', userId!);
+      if (pageParam) {
+        const at = `"${pageParam.created_at}"`;
+        q = q.or(`created_at.lt.${at},and(created_at.eq.${at},id.lt.${pageParam.id})`);
+      }
+      return unwrap<Notification[]>(await q.order('created_at', { ascending: false }).order('id', { ascending: false })
+        .limit(NOTIFICATION_PAGE));
+    },
+    getNextPageParam: (last) => {
+      if (last.length < NOTIFICATION_PAGE) return null;
+      const end = last[last.length - 1];
+      return { created_at: end.created_at, id: end.id };
+    },
   });
 }
 

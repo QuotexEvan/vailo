@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Page } from '@/components/Page';
 import { SignedOut } from '@/components/SignedOut';
 import { TopBar } from '@/components/TopBar';
-import { Badge, Chip, Empty, Loading, T } from '@/components/ui';
+import { Badge, Button, Chip, Empty, Loading, T } from '@/components/ui';
 import { useMarkNotificationsRead, useNotifications } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { timeAgo } from '@/lib/format';
@@ -98,7 +98,7 @@ export default function Notifications() {
   const notes = useNotifications(userId);
   const markRead = useMarkNotificationsRead(userId);
   const [filter, setFilter] = useState<Group | 'all'>('all');
-  const rows = notes.data ?? [];
+  const rows = notes.data?.pages.flat() ?? [];
   const unread = rows.some((n) => !n.read_at);
 
   useEffect(() => {
@@ -138,6 +138,15 @@ export default function Notifications() {
                 <Row key={n.id} note={n} />
               ))}
             </View>
+            {notes.hasNextPage ? (
+              <Button
+                label="Show older"
+                variant="secondary"
+                onPress={() => void notes.fetchNextPage()}
+                loading={notes.isFetchingNextPage}
+                style={{ alignSelf: 'center', marginTop: space[4] }}
+              />
+            ) : null}
           </>
         )}
       </Page>

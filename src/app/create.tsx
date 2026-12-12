@@ -1,17 +1,17 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { EventForm } from '@/components/EventForm';
 import { Page } from '@/components/Page';
 import { TopBar } from '@/components/TopBar';
 import { Loading } from '@/components/ui';
-import { requestId, useCreateEvent } from '@/lib/api';
+import { newCreateDraft, useCreateEvent } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 
 export default function Create() {
   const { userId, needsProfile, ready } = useAuth();
-  const draft = useMemo(() => ({ key: requestId(), posted: new Map<string, string>() }), []);
+  const [draft] = useState(newCreateDraft);
   const create = useCreateEvent(draft);
 
   useEffect(() => {

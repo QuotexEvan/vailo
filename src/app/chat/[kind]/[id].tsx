@@ -15,6 +15,8 @@ import {
   useSendEventMessage,
   useEvent,
   useEventMessages,
+  useOlderDirectMessages,
+  useOlderEventMessages,
   useBlocked,
   useRequestsBetween,
 } from '@/lib/api';
@@ -44,6 +46,7 @@ function GroupChat({ me, eventId }: { me: string; eventId: string }) {
   // People going, and a verified guide assigned to the trek.
   const member = !!state && (state.isGoing || state.guideInChat);
   const messages = useEventMessages(eventId, 'group', member);
+  const older = useOlderEventMessages(eventId, 'group');
   const send = useSendEventMessage(eventId, 'group', me);
 
   if (event.isLoading) return <Loading />;
@@ -103,6 +106,7 @@ function GroupChat({ me, eventId }: { me: string; eventId: string }) {
         showNames
         messages={messages.data}
         loading={messages.isLoading}
+        older={older}
         onSend={(body) => send.mutateAsync(body)}
         error={send.error?.message}
         emptyText="This is the start of the group chat. Say hi and sort out where to meet."
@@ -116,6 +120,7 @@ function DirectChat({ me, other }: { me: string; other: string }) {
   const wide = useWide();
   const person = useProfile(other);
   const messages = useDirectMessages(me, other);
+  const older = useOlderDirectMessages(me, other);
   const send = useSendDirectMessage(me, other);
   const blocks = useBlocked(me);
   const iBlocked = !!blocks.data?.has(other);
@@ -173,6 +178,7 @@ function DirectChat({ me, other }: { me: string; other: string }) {
         showNames={false}
         messages={messages.data}
         loading={messages.isLoading}
+        older={older}
         onSend={(body) => send.mutateAsync(body)}
         error={send.error?.message}
         emptyText={`Start the conversation with ${person.data.name.split(' ')[0]}.`}
