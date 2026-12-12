@@ -93,9 +93,12 @@ select release_unconfirmed();
 select ok((status_by_token(status_token('case-35','c0000000-0000-4000-8000-000000000093'))->>'left_group')::boolean,
   'status link reports departure');
 
+-- Legacy rows from before reports_check_target existed: insert them past that check.
+alter table reports disable trigger reports_check_target;
 insert into reports (reporter_id,target_type,target_id,reason) values
   ('c0000000-0000-4000-8000-000000000092','message','12345678901234567890123','Bad message'),
   ('c0000000-0000-4000-8000-000000000092','post','not-a-number','Bad post');
+alter table reports enable trigger reports_check_target;
 update profiles set is_staff = true where id='c0000000-0000-4000-8000-000000000091';
 select set_config('request.jwt.claims', '{"sub":"c0000000-0000-4000-8000-000000000091","role":"authenticated"}', true);
 set local role authenticated;
