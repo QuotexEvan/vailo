@@ -19,9 +19,10 @@ export type ExperienceAnswers = { treks: number; altitude: string; fitness: numb
 
 /** Turns the typed altitude into metres, or null when empty. Returns 'bad' when it isn't a sensible height. */
 export function parseAltitude(text: string): number | null | 'bad' {
-  const digits = text.replace(/[^\d]/g, '');
-  if (!digits) return null;
-  const n = Number(digits);
+  const raw = text.trim();
+  if (!raw) return null;
+  if (!/^(?:\d+|\d,\d{3})(?:\.0+)?$/.test(raw)) return 'bad';
+  const n = Number(raw.replace(',', ''));
   return n > 8849 ? 'bad' : n;
 }
 
@@ -52,7 +53,7 @@ export function ExperienceFields({ value, onChange }: { value: ExperienceAnswers
           keyboardType="number-pad"
           value={value.altitude}
           onChangeText={(altitude) => onChange({ ...value, altitude })}
-          maxLength={5}
+          maxLength={16}
         />
       </Field>
       <Field label="How fit are you?" hint="Shown on your profile. It doesn't change your level.">
@@ -122,6 +123,7 @@ export function contactProblem(c: Contact): string | null {
   if (!any) return null;
   if (!c.emergency_name.trim()) return "Add your emergency contact's name.";
   if (!c.emergency_phone.trim() && !c.emergency_email.trim()) return 'Add a phone number or email for your emergency contact.';
+  if (!hasEmergencyContact(c)) return 'Check the phone number and email. Each one you add needs to be valid.';
   return null;
 }
 

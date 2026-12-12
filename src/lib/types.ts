@@ -94,6 +94,7 @@ export type GuideAssignment = {
   attendance: 'completed' | 'no_show' | null;
   /** 'needed' while the guide is asked to reconfirm (3 days before, or after a big change). */
   reconfirm: Reconfirm | null;
+  pending_changes: string | null;
   reconfirm_asked_at: string | null;
   reconfirmed_at: string | null;
   /** When the host was told the guide hadn't answered in 24 hours. */
@@ -116,6 +117,7 @@ export type GuideOffer = {
 
 /** A place in the group. Created only when the host approves a Join Request. */
 export type Membership = {
+  agreed_budget_usd: number | null;
   user_id: string;
   status: MemberStatus;
   created_at: string;
@@ -123,6 +125,7 @@ export type Membership = {
   /** Why they were asked: a big change, or the trek starts in 3 days. */
   reconfirm_reason: 'big_change' | 'starting_soon' | null;
   /** They have 24 hours from here, then the place is released. */
+  pending_changes: string | null;
   reconfirm_asked_at: string | null;
   reconfirmed_at: string | null;
   /** Marked by the host after the start (or the guide after 7 days). Null: not recorded. */
@@ -177,6 +180,8 @@ export type Event = {
   /** Cancelled within 24 hours of posting (Cancellation grace): no Strike, not on the profile. */
   cancelled_in_grace: boolean;
   /** The last big change, which asked everyone to reconfirm. */
+  plan_version: number;
+  guide_replacement_at: string | null;
   big_change_at: string | null;
   big_change_summary: string | null;
   /** Set while a removed guide may be swapped for another at the same fee (48 hours). */
@@ -388,6 +393,7 @@ export type CheckIn = {
 
 /** What the status link shows an Emergency Contact. */
 export type StatusView = {
+  left_group?: false;
   first_name: string;
   title: string;
   start_date: string;
@@ -396,6 +402,6 @@ export type StatusView = {
   region: Region;
   status: 'open' | 'cancelled';
   check_ins: { at: string; by_role: CheckIn['by_role']; by_name: string | null; note: string }[];
-};
+} | { left_group: true; first_name: string; title: string };
 
 export type MedicalInfo = { user_id: string; notes: string; hide_from_host: boolean; updated_at: string };

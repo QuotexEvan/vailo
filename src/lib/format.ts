@@ -12,7 +12,10 @@ export function toDay(d: Date) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export const today = () => toDay(new Date());
+// Trek days follow Nepal time even when the phone is abroad. Calendar-only
+// values (parseDay/toDay) stay local so date arithmetic never shifts a day.
+export const nepalDay = (date: Date) => new Date(date.getTime() + 345 * 60_000).toISOString().slice(0, 10);
+export const today = () => nepalDay(new Date());
 
 export function addDays(s: string, n: number) {
   const d = parseDay(s);
@@ -69,14 +72,13 @@ export function timeAgo(iso: string) {
   if (hours < 24) return `${hours}h`;
   const days = Math.round(hours / 24);
   if (days < 7) return `${days}d`;
-  const d = new Date(iso);
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  return shortDate(nepalDay(new Date(iso)));
 }
 
 export function clock(iso: string) {
-  const d = new Date(iso);
-  const h = d.getHours();
-  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  const d = new Date(Date.parse(iso) + 345 * 60_000);
+  const h = d.getUTCHours();
+  return `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
 export function initials(name: string) {
@@ -100,4 +102,9 @@ export function hash(s: string) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;
+}
+
+export function siteUrl() {
+  const origin = typeof window !== 'undefined' && window.location?.origin;
+  return (process.env.EXPO_PUBLIC_SITE_URL || (origin && /^https?:/.test(origin) ? origin : 'https://synoh.app')).replace(/\/$/, '');
 }

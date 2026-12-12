@@ -6,7 +6,7 @@ import { EventGrid } from '@/components/EventGrid';
 import { TopBar } from '@/components/TopBar';
 import { Page } from '@/components/Page';
 import { Button, Empty, Loading, T } from '@/components/ui';
-import { useMyEvents, useSaved, useEvents } from '@/lib/api';
+import { useMyEvents, useSavedEvents } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { today } from '@/lib/format';
 import { space } from '@/theme';
@@ -14,9 +14,8 @@ import { space } from '@/theme';
 export default function MyEvents() {
   const { userId, ready } = useAuth();
   const events = useMyEvents(userId);
-  const savedIds = useSaved(userId);
-  const everything = useEvents();
-  const saved = (everything.data ?? []).filter((t) => savedIds.data?.has(t.id));
+  const savedQuery = useSavedEvents(userId);
+  const saved = savedQuery.data ?? [];
 
   const upcoming = (events.data ?? []).filter((t) => t.end_date >= today());
   const past = (events.data ?? []).filter((t) => t.end_date < today()).reverse();
@@ -24,11 +23,11 @@ export default function MyEvents() {
   return (
     <View style={{ flex: 1 }}>
       <TopBar tabTitle="My treks" />
-      <Page section="trips" onRefresh={userId ? () => Promise.all([events.refetch(), savedIds.refetch(), everything.refetch()]) : undefined}>
+      <Page section="trips" onRefresh={userId ? () => Promise.all([events.refetch(), savedQuery.refetch()]) : undefined}>
         <T v="h1" accessibilityRole="header" style={{ marginBottom: space[8] }}>
           My treks
         </T>
-        {!ready || events.isLoading ? (
+        {!ready || events.isLoading || savedQuery.isLoading ? (
           <Loading />
         ) : !userId ? (
           <SignedOut title="Your treks live here" body="Sign in to see the groups you host, have joined or asked to join." />

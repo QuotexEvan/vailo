@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Alert, Platform } from 'react-native';
 import { router } from 'expo-router';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
@@ -17,7 +18,7 @@ type AuthState = {
   profile: Profile | null;
   /** Signed in but has not told us their name yet. */
   needsProfile: boolean;
-  /** Phone and ID checked. Needed to ask to join, host, post and send direct messages. */
+  /** Staff checked the ID. This badge does not gate joining. */
   verified: boolean;
   signOut: () => Promise<void>;
 };
@@ -30,16 +31,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setReady(true);
-    });
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+    let active = true;
+    let viewer: string | null | undefined;
+    const apply = (next: Session | null) => {
+      if (!active) return;
+      const id = next?.user.id ?? null;
+      if (viewer !== id) {
+        // Supabase also fires this in other tabs. Never reuse private records
+        // across identities, even for disabled observers or an in-flight load.
+        void qc.cancelQueries();
+        qc.clear();
+        const defaults = qc.getDefaultOptions();
+        qc.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, meta: { viewer: id } } });
+        viewer = id;
+      }
       setSession(next);
-      // Row level security returns different rows per user, so drop the cache.
-      qc.invalidateQueries();
+      setReady(true);
+    };
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => apply(next));
+    void supabase.auth.getSession().then(({ data }) => {
+      if (viewer === undefined) apply(data.session);
     });
-    return () => data.subscription.unsubscribe();
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
   }, [qc]);
 
   const userId = session?.user.id ?? null;
@@ -70,12 +86,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Staff checked their ID by hand. A badge only: nothing needs it at launch.
     verified: !!profile.data?.id_verified_at,
     signOut: async () => {
-      await supabase.auth.signOut();
+      const result = await supabase.auth.signOut().catch((error: unknown) => ({ error }));
+      if (result.error) {
+        // In the installed SDK local scope clears persistence before revocation.
+        const local = await supabase.auth.signOut({ scope: 'local' });
+        const current = await supabase.auth.getSession();
+        if (current.error || current.data.session) throw local.error ?? result.error;
+      }
       qc.clear();
+      setSession(null);
     },
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function signOutFailed() {
+  const message = 'Could not sign out on this device. Please try again before sharing it.';
+  if (Platform.OS === 'web') window.alert(message);
+  else Alert.alert('Sign out failed', message);
 }
 
 export function useAuth() {
@@ -90,9 +119,9 @@ export function useAuth() {
  */
 export function useRequireAuth() {
   const { userId, needsProfile } = useAuth();
-  return (action: () => void) => {
-    if (!userId) router.push('/sign-in');
-    else if (needsProfile) router.push('/welcome');
+  return (action: () => void, next?: 'create') => {
+    if (!userId) router.push(next ? '/sign-in?next=create' : '/sign-in');
+    else if (needsProfile) router.push(next ? '/welcome?next=create' : '/welcome');
     else action();
   };
 }

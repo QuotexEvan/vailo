@@ -27,7 +27,7 @@ export default function Privacy() {
         Before a trek we email the person you named as your emergency contact. The email has the route and dates, the first names and countries of the group, the guide's name and licence number, and a link that shows your latest check-in. It never includes anyone's phone number.
       </Block>
       <Block title="Who sees what">
-        Anyone, signed in or not, can see trek pages, your profile and who is going. Only people going on a trek can read its group chat. Direct messages are seen by the two people in them. The photo feed is visible to signed-in members only. If you share a status link during a trek, anyone with that link can see your latest check-in until you turn the link off.
+        Anyone, signed in or not, can see trek pages, your profile and who is going. Only people going on a trek can read its group chat. Direct messages are seen by the two people in them. Only signed-in members who can see a post can request its photo. Existing links may work briefly after access changes. Staff-removed photos are held for a 14-day appeal period, then queued for deletion. Anyone with your status link can see your latest check-in. If you leave, the link says you are no longer on the trek. It expires the day after the trek ends.
       </Block>
       <Block title="What we do not do">
         We do not sell your information, and we do not show adverts. We do not read your messages unless one is reported.

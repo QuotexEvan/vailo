@@ -12,7 +12,7 @@ import { Sheet } from '@/components/Sheet';
 import { Button, Card, Chip, Divider, ErrorNote, Input, Segmented, Stepper, T } from '@/components/ui';
 import { uploadImage, useMyPrivate } from '@/lib/api';
 import { DIFFICULTY, GUIDE_CHOICE, MIN_LEVEL, REGIONS, ROUTES, region as regionOf } from '@/lib/catalog';
-import { addDays, durationLabel, rangeLabel } from '@/lib/format';
+import { addDays, durationLabel, rangeLabel, today } from '@/lib/format';
 import { pickSquareImage } from '@/lib/pick';
 import type { Difficulty, Event, Experience, MeetingPoint, NewEvent, PosterStyle, Region } from '@/lib/types';
 import { font, pstyle, radius, space, useTheme, useWide, web } from '@/theme';
@@ -99,8 +99,24 @@ export function EventForm({
   // A host who is a woman can keep or change women-only; an existing women-only trek keeps showing it.
   const canWomenOnly = isWoman || !!initial?.women_only;
 
+  function changeRegion(next: Region) {
+    if (region === next) return;
+    setRegion(next);
+    if (!route) return;
+    // Clear only preset values. Keep a custom title, dates and trailhead.
+    setRouteKey(null);
+    if (startPoint === route.start_point) setStartPoint('');
+    if (altitude === String(route.max_altitude_m)) setAltitude('');
+    if (title === route.name) setTitle('');
+    if (difficulty === route.difficulty) setDifficulty('moderate');
+    if (meetPlace === route.start_point) {
+      setMeetPlace('');
+      setMeetTime('');
+    }
+  }
+
   function applyRoute(r: (typeof ROUTES)[number]) {
-    setTitle((cur) => cur || r.name);
+    setTitle((cur) => !cur || cur === route?.name ? r.name : cur);
     setRouteKey(r.key);
     setRegion(r.region);
     setStartPoint(r.start_point);
@@ -161,11 +177,12 @@ export function EventForm({
       setCalendarOpen(true);
       return setError('Pick the dates.');
     }
+    if (start <= today()) return setError('Choose a start date after today in Nepal.');
     if (startPoint.trim().length < 2) return setError('Add the starting point, where the walking starts.');
     if (!meetPlace.trim() && meetTime.trim()) return setError('Add where the group meets, or clear the meeting time.');
     if (meetPlace.trim() && meetPlace.trim().length < 2) return setError('Add where the group meets.');
     if (!editing && guide !== 'none' && capacity < 3) return setError('With a guide, the group needs at least 3 places: you, the guide and one more.');
-    if (alt != null && (!Number.isFinite(alt) || alt < 0 || alt > 8849)) return setError('Highest point should be in metres, up to 8,849.');
+    if (alt != null && (!/^\d+$/.test(altitude) || !Number.isInteger(alt) || alt < 0 || alt > 8849)) return setError('Highest point should be in metres, up to 8,849.');
     if (cost != null && (!Number.isFinite(cost) || cost < 0 || cost > 20000)) return setError('Cost should be a number in US dollars.');
     setError(null);
     const place = meetPlace.trim();
@@ -419,7 +436,7 @@ export function EventForm({
         ) : (
           <View style={styles.wrap}>
             {REGIONS.map((r) => (
-              <Chip key={r.id} label={r.short} dot={region === r.id ? undefined : r.tint} selected={region === r.id} onPress={() => setRegion(r.id)} />
+              <Chip key={r.id} label={r.short} dot={region === r.id ? undefined : r.tint} selected={region === r.id} onPress={() => changeRegion(r.id)} />
             ))}
           </View>
         )}
@@ -476,7 +493,7 @@ export function EventForm({
               placeholder="4130"
               keyboardType="number-pad"
               value={altitude}
-              onChangeText={(v) => setAltitude(v.replace(/\D/g, ''))}
+              onChangeText={setAltitude}
               maxLength={4}
             />
           </View>

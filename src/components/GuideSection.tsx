@@ -50,13 +50,14 @@ export function GuideSection({ event }: { event: Event }) {
   const s = eventState(event, userId);
   const myGuide = useMyGuide(userId);
   const me = myGuide.data ?? null;
-  const live = !s.isCancelled && !s.hasStarted;
+  const replacing = !!event.guide_replacement_at && !s.isPast;
+  const live = !s.isCancelled && (!s.hasStarted || replacing);
   // Offers are only readable by the host and the guide involved, so only ask then.
   const offers = useEventGuideOffers(event.id, live && (s.isHost || !!me));
 
   const sub =
     event.guide_slot === 'none'
-      ? 'The host chose no guide for this trek.'
+      ? replacing ? 'The group needs a verified replacement guide.' : 'The host chose no guide for this trek.'
       : event.guide_slot === 'open'
         ? 'One place in the group is held for a guide.'
         : s.hostIsGuide
@@ -190,7 +191,7 @@ function HostGuideActions({ event, offers, myGuide }: { event: Event; offers: Gu
     );
   }
 
-  if (event.guide_slot === 'none') return null;
+  if (event.guide_slot === 'none' && !event.guide_replacement_at) return null;
 
   const fromGuides = offers.filter((o) => o.direction === 'offer');
   const sent = offers.filter((o) => o.direction === 'invite');
@@ -213,7 +214,7 @@ function HostGuideActions({ event, offers, myGuide }: { event: Event; offers: Gu
           ))}
         </View>
       ) : null}
-      {myGuide?.licence_status === 'verified' ? (
+      {!s.hasStarted && myGuide?.licence_status === 'verified' && !myGuide.suspended_at ? (
         <Card style={{ padding: space[4], gap: space[3] }}>
           <T v="strong">Guide it yourself</T>
           <T v="small" tone="text2">
@@ -348,6 +349,9 @@ function GuideViewerActions({ event, offers, myGuide }: { event: Event; offers: 
   if (s.isGuide) {
     return (
       <View style={{ gap: space[2] }}>
+        {event.guide_assignment?.reconfirm === 'done' ? (
+          <T v="small" tone="red">You reconfirmed. Stepping down now adds a strike to your guide record.</T>
+        ) : null}
         <Button
           label="Step down as guide"
           size="sm"
@@ -360,7 +364,8 @@ function GuideViewerActions({ event, offers, myGuide }: { event: Event; offers: 
       </View>
     );
   }
-  if (event.guide_slot !== 'open' || s.isGoing) return null;
+  if ((event.guide_slot !== 'open' && !event.guide_replacement_at) || s.isGoing || myGuide.suspended_at) return null;
+  if (event.guide_replacement_at && myGuide.licence_status !== 'verified') return null;
   if (myGuide.licence_status === 'rejected') return null;
 
   if (invite) {

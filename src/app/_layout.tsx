@@ -7,7 +7,7 @@ import {
 } from '@expo-google-fonts/instrument-sans';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { DefaultTheme, Stack, ThemeProvider, router, usePathname } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider, router, useGlobalSearchParams, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -37,14 +37,15 @@ const OPEN = ['/welcome', '/terms', '/privacy', '/reset-password'];
 function Gate() {
   const { ready, needsProfile } = useAuth();
   const path = usePathname();
+  const { next } = useGlobalSearchParams<{ next?: string }>();
   const go = ready && needsProfile && !OPEN.includes(path);
   useEffect(() => rememberPage(path), [path]);
   useEffect(() => {
     if (!go) return;
     // From the sign-in dialog, take its place so Back does not reopen it.
-    if (path === '/sign-in') router.replace('/welcome');
+    if (path === '/sign-in') router.replace(next === 'create' ? '/welcome?next=create' : '/welcome');
     else router.push('/welcome');
-  }, [go, path]);
+  }, [go, path, next]);
   return null;
 }
 

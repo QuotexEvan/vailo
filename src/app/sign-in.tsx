@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
-import { Link, router } from 'expo-router';
+import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { X } from '@/components/Icon';
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -27,11 +27,43 @@ export default function SignIn() {
   const insets = useSafeAreaInsets();
   const { userId, needsProfile, ready } = useAuth();
 
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  const dialog = useRef<ComponentRef<typeof View>>(null);
+  const [opener] = useState(() => Platform.OS === 'web' && typeof document !== 'undefined' ? document.activeElement : null);
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'web') return;
+    const el = dialog.current as unknown as HTMLElement;
+    if (!el) return;
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    const controls = () => Array.from(el.querySelectorAll<HTMLElement>(
+      'button, input, a[href], [tabindex="0"]',
+    )).filter((n) => n.getClientRects().length && !n.matches(':disabled, [aria-disabled="true"]'));
+    if (!el.contains(document.activeElement)) controls()[0]?.focus();
+    const keydown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key !== 'Tab') return;
+      const items = controls();
+      const index = items.indexOf(document.activeElement as HTMLElement);
+      if (index < 0 || (e.shiftKey ? index === 0 : index === items.length - 1)) {
+        e.preventDefault();
+        items[e.shiftKey ? items.length - 1 : 0]?.focus();
+      }
+    };
+    document.addEventListener('keydown', keydown, true);
+    return () => {
+      document.removeEventListener('keydown', keydown, true);
+      if (opener instanceof HTMLElement) opener.focus();
+    };
+  }, [opener]));
+
   // Email, then the code. New people go on to /welcome (see Gate in _layout); everyone else goes back where they were.
   const done = ready && !!userId && !needsProfile;
   useEffect(() => {
-    if (done) close();
-  }, [done]);
+    if (!done) return;
+    if (next === 'create') router.replace('/create');
+    else close();
+  }, [done, next]);
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[{ flex: 1 }, OVER]}>
@@ -58,6 +90,7 @@ export default function SignIn() {
         <Enter
           pop="center"
           style={[styles.card, { backgroundColor: t.card }, shadow]}>
+          <View ref={dialog} accessibilityLabel="Sign in" accessibilityViewIsModal>
           <Tap
             accessibilityRole="button"
             accessibilityLabel="Close"
@@ -66,7 +99,8 @@ export default function SignIn() {
             style={({ hovered }) => [styles.close, { backgroundColor: hovered ? t.pill : 'transparent' }]}>
             <X size={18} color={t.text2} />
           </Tap>
-          {userId ? <Loading /> : <Steps />}
+          {userId ? <Loading /> : <Steps host={next === 'create'} />}
+          </View>
         </Enter>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -94,7 +128,7 @@ const GOOGLE_G =
   );
 
 /** Google first when it is on, then email codes when those are on. */
-function Steps() {
+function Steps({ host }: { host: boolean }) {
   const t = useTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,7 +139,7 @@ function Steps() {
     setBusy(true);
     setError(null);
     try {
-      await signInWithGoogle();
+      await signInWithGoogle(host);
       // The browser is on its way to Google; leave the button busy.
     } catch {
       setBusy(false);
@@ -418,10 +452,10 @@ function EmailStep({ head, onCode }: StepProps) {
           keyboardType="number-pad"
           autoComplete="one-time-code"
           textContentType="oneTimeCode"
-          maxLength={6}
+          maxLength={16}
           value={code}
           onChangeText={(v) => {
-            const digits = v.replace(/\D/g, '');
+            const digits = v.replace(/\D/g, '').slice(0, 6);
             setCode(digits);
             if (digits.length === 6) verify(digits);
           }}

@@ -2,7 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Link, router, useLocalSearchParams } from 'expo-router';
 import { CalendarDays, Check, Link2, Map as MapIcon, MapPin, MessageCircle, Minus, Plus, Users } from '@/components/Icon';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Image } from 'expo-image';
 
@@ -31,6 +31,7 @@ import {
   useResetInvite,
   useJoinEvent,
   useLeaveEvent,
+  requestId,
   useReconfirm,
   useRemoveMember,
   useRespond,
@@ -47,7 +48,7 @@ import { useAuth, useRequireAuth } from '@/lib/auth';
 import { DIFFICULTY, EXPERIENCE, MIN_LEVEL, region as regionOf, routeOf } from '@/lib/catalog';
 import { clearFilters, setFilters } from '@/lib/filters';
 import { countryName, flag } from '@/lib/countries';
-import { daysBetween, durationLabel, metres, rangeLabel, timeAgo, today } from '@/lib/format';
+import { siteUrl, daysBetween, durationLabel, metres, rangeLabel, timeAgo, today } from '@/lib/format';
 import { InvitePeople } from '@/components/InvitePeople';
 import { hoursLeft, reconfirmHoursLeft, spotsLabel, timeLeftLabel, eventState } from '@/lib/event';
 import { canShare, markPromptedShare, rememberVia, shouldPromptShare } from '@/lib/share';
@@ -81,9 +82,9 @@ export default function EventPage() {
         <TopBar back />
         <Page maxWidth={560}>
           <Empty
-            title="Trek not found"
-            body="This link may be old, or the host removed the trek."
-            action={<Button label="See all treks" onPress={() => router.replace('/')} />}
+            title={event.isError ? 'Could not load the trek' : 'Trek not found'}
+            body={event.isError ? 'Check your connection and try again.' : 'This link may be old, or the host removed the trek.'}
+            action={event.isError ? <Button label="Retry" onPress={() => void event.refetch()} /> : <Button label="See all treks" onPress={() => router.replace('/')} />}
           />
         </Page>
       </View>
@@ -107,7 +108,7 @@ export default function EventPage() {
 
   const story = (
     <>
-      <Stats event={t} going={s.going.length} />
+      {!s.isCancelled ? <Stats event={t} going={s.going.length} /> : null}
       <HostCard event={t} />
       <GuideSection event={t} />
       {t.description ? (
@@ -131,7 +132,7 @@ export default function EventPage() {
       <SafetySection event={t} />
       <AfterTrek event={t} />
       <TripPhotos eventId={t.id} />
-      <Questions event={t} />
+      <Questions key={t.id + userId} event={t} />
       <EventActions event={t} isHost={s.isHost} />
     </>
   );
@@ -256,8 +257,10 @@ function Ticket({ event }: { event: Event }) {
   const join = useJoinEvent(event.id);
   const leave = useLeaveEvent(event.id);
   const withdraw = useWithdrawRequest(event.id);
-  const reconfirm = useReconfirm(event.id);
-  const meeting = useMeetingPoint(event.id, s.isHost || s.isGoing || s.isGuide);
+  const prompt = s.isGuide && !s.isHost ? event.guide_assignment : s.membership;
+  const reconfirm = useReconfirm(event.id, event.plan_version, prompt?.reconfirm_asked_at ?? null);
+  const left = reconfirmHoursLeft(prompt?.reconfirm_asked_at, event.start_date);
+  const meeting = useMeetingPoint(event.id, s.isHost || s.isGoing || s.guideInChat);
   const [note, setNote] = useState('');
   const [confirmLeave, setConfirmLeave] = useState(false);
   const spots = spotsLabel(s.spotsLeft);
@@ -313,11 +316,11 @@ function Ticket({ event }: { event: Event }) {
   const invited = !!userId && (event.member_invites ?? []).some((i) => i.user_id === userId);
   const askForm = (lead?: ReactNode) => (
     <>
-      {lead ?? (invited ? <Note tone="green" title={`${hostName} invited you`} body="Join now. You do not need to wait for approval." /> : null)}
+      {lead ?? (invited && !s.isFull ? <Note tone="green" title={`${hostName} invited you`} body="Join now. You do not need to wait for approval." /> : null)}
       {blocked ?? (
         <>
           {needsContact ? <EmergencyContactPrompt /> : null}
-      <Input
+      {!invited || s.isFull ? <Input
         multiline
         accessibilityLabel="Note to the host"
         placeholder={`Say hi to ${hostName}. Your pace, past treks, why this one.`}
@@ -325,11 +328,11 @@ function Ticket({ event }: { event: Event }) {
         onChangeText={setNote}
         maxLength={500}
         style={{ minHeight: 84, backgroundColor: t.bg }}
-      />
+      /> : null}
       <Button
         label={s.isFull ? 'Join the waitlist' : invited ? 'Join the group' : 'Request to join'}
         size="lg"
-        onPress={() => requireAuth(() => join.mutate({ note: note.trim(), invite: invite ?? null }))}
+        onPress={() => requireAuth(() => join.mutate({ named: invited, note: note.trim(), invite: invite ?? null }))}
         loading={join.isPending}
         disabled={needsContact}
         full
@@ -348,7 +351,12 @@ function Ticket({ event }: { event: Event }) {
 
   let action: ReactNode;
   if (s.isCancelled) {
-    action = <Note title="This trek was cancelled" body="The host is no longer running it." />;
+    action = (
+      <>
+        <Note title="This trek was cancelled" body="The host is no longer running it." />
+        {s.isGoing || s.guideInChat ? chatButton : null}
+      </>
+    );
   } else if (s.isPast) {
     action = <Note title="This trek has finished" body="Have a look at what else is coming up." />;
   } else if (s.isHost) {
@@ -370,9 +378,9 @@ function Ticket({ event }: { event: Event }) {
         <Note
           tone="amber"
           title="Are you still guiding this trek?"
-          body={`The group starts on ${rangeLabel(event.start_date, event.end_date)}. Let ${hostName} know you are still coming.`}
+          body={left === 0 ? 'The confirmation deadline has passed. Contact the host.' : `${prompt?.pending_changes ?? ''} The group starts on ${rangeLabel(event.start_date, event.end_date)}. Let ${hostName} know you are still coming.`}
         />
-        <Button label="Yes, I am still guiding" size="lg" onPress={() => reconfirm.mutate()} loading={reconfirm.isPending} full />
+        <Button label="Yes, I am still guiding" size="lg" disabled={left === 0} onPress={() => reconfirm.mutate()} loading={reconfirm.isPending} full />
         {s.guideInChat ? chatButton : null}
       </>
     ) : s.guideInChat ? (
@@ -389,8 +397,6 @@ function Ticket({ event }: { event: Event }) {
     );
   } else if (s.isGoing && s.needsReconfirm) {
     const bigChange = s.membership?.reconfirm_reason === 'big_change';
-    // 24 hours from the ask, then the place goes back to the group.
-    const left = reconfirmHoursLeft(s.membership?.reconfirm_asked_at);
     const deadline = left == null ? 'Answer within 24 hours' : `You have ${timeLeftLabel(left)} to answer`;
     action = (
       <>
@@ -398,12 +404,12 @@ function Ticket({ event }: { event: Event }) {
           tone="amber"
           title={bigChange ? 'The trek changed. Are you still in?' : 'Are you still coming?'}
           body={
-            bigChange
-              ? `${event.big_change_summary ?? `${hostName} made a big change.`} ${deadline}, or your place is released. Dropping out has no penalty.`
+            left === 0 ? 'The deadline has passed. Your place will be released without a penalty.' : bigChange
+              ? `${prompt?.pending_changes ?? event.big_change_summary ?? `${hostName} made a big change.`} ${deadline}, or your place is released. Dropping out has no penalty.`
               : `The trek starts on ${rangeLabel(event.start_date, event.end_date)}. ${deadline}, or your place is released. Once you reconfirm, dropping out counts as a no-show.`
           }
         />
-        <Button label="I am still in" size="lg" onPress={() => reconfirm.mutate()} loading={reconfirm.isPending} full />
+        <Button label="I am still in" size="lg" disabled={left === 0} onPress={() => reconfirm.mutate()} loading={reconfirm.isPending} full />
         <Button label="Drop out, no penalty" variant="secondary" onPress={() => leave.mutate()} loading={leave.isPending} full />
         {chatButton}
       </>
@@ -444,6 +450,8 @@ function Ticket({ event }: { event: Event }) {
     );
   } else if (s.hasStarted) {
     action = <Note title="This trek has started" body="It is too late to join. Have a look at what else is coming up." />;
+  } else if (invited && !s.isFull) {
+    action = askForm();
   } else if (s.isPending && s.myRequest) {
     const hours = hoursLeft(s.myRequest);
     action = (
@@ -467,7 +475,7 @@ function Ticket({ event }: { event: Event }) {
         {withdrawButton}
       </>
     );
-  } else if (s.isDeclined) {
+  } else if (s.isDeclined && !invited) {
     action = <Note title="The host declined your request" body="Other groups are heading out. Have a look around." />;
   } else if (s.myRequest?.status === 'expired') {
     action = askForm(<Note title="Your request ran out of time" body={`${hostName} did not answer within 3 days. You can ask again.`} />);
@@ -485,7 +493,7 @@ function Ticket({ event }: { event: Event }) {
         <Line icon={<MapPin size={20} color={t.text} />} title={`Starts at ${event.start_point}`}>
           {regionOf(event.region).name}, Nepal
         </Line>
-        {meeting.data ? (
+        {s.isCancelled ? null : meeting.data && (s.isGoing || s.isHost || s.guideInChat) ? (
           <Line icon={<MapIcon size={20} color={t.text} />} title={`Meet at ${meeting.data.place}`}>
             {meeting.data.time_note ? `${meeting.data.time_note}. ` : ''}Only the group sees this.
           </Line>
@@ -494,8 +502,8 @@ function Ticket({ event }: { event: Event }) {
             Add one with Edit when you know where the group gathers.
           </Line>
         ) : null}
-        <Line icon={<Users size={20} color={t.text} />} title={confirmedLabel(event, s.going)}>
-          {event.capacity == null
+        <Line icon={<Users size={20} color={t.text} />} title={s.isCancelled ? 'Cancelled' : confirmedLabel(event, s.going)}>
+          {s.isCancelled ? 'This group is closed to new members.' : event.capacity == null
             ? 'No limit on group size'
             : `${s.isFull ? 'The group is full' : spots}. Group of ${event.capacity}${
                 event.guide_slot === 'open' ? ', one place kept for a guide' : s.guideHeld ? ', counting the guide' : ''
@@ -551,14 +559,21 @@ function InviteLink({ event }: { event: Event }) {
   const token = useInviteToken(event.id, true);
   const reset = useResetInvite(event.id);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string>();
   const link =
     token.data == null
       ? null
-      : `${Platform.OS === 'web' ? window.location.origin : 'https://vailo.app'}/t/${event.id}?invite=${token.data}`;
+      : `${siteUrl()}/t/${event.id}?invite=${token.data}`;
 
   async function copy() {
     if (!link) return;
-    await Clipboard.setStringAsync(link);
+    setCopyError(undefined);
+    try {
+      if (!(await Clipboard.setStringAsync(link))) throw new Error();
+    } catch {
+      setCopyError('Could not copy the link. Allow clipboard access and try again.');
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   }
@@ -580,7 +595,7 @@ function InviteLink({ event }: { event: Event }) {
         />
         <Button label="Make a new link" size="sm" variant="ghost" onPress={() => reset.mutate()} loading={reset.isPending} />
       </View>
-      <ErrorNote message={token.error?.message ?? reset.error?.message} />
+      <ErrorNote message={copyError ?? token.error?.message ?? reset.error?.message} />
     </View>
   );
 }
@@ -867,7 +882,9 @@ function Going({ event, members, spotsLeft, isHost }: { event: Event; members: M
   const canRemove = isHost && event.status === 'open' && event.start_date > today();
   return (
     <View>
-      <SectionTitle sub={`${members.length} going${spots ? `, ${spots.toLowerCase()}` : ''}`}>Who is going</SectionTitle>
+      {event.status === 'cancelled' ? <SectionTitle>Former group</SectionTitle> : (
+        <SectionTitle sub={`${members.length} going${spots ? `, ${spots.toLowerCase()}` : ''}`}>Who is going</SectionTitle>
+      )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[4] }}>
         {members.map((m) => (
           <View key={m.user_id} style={{ width: 84, alignItems: 'center', gap: 6 }}>
@@ -948,6 +965,7 @@ function Questions({ event }: { event: Event }) {
   const requireAuth = useRequireAuth();
   const messages = useEventMessages(event.id, 'public');
   const send = useSendEventMessage(event.id, 'public', userId);
+  const [clientId, setClientId] = useState(requestId);
   const [text, setText] = useState('');
   const [reporting, setReporting] = useState<number | null>(null);
   // The host answers; everyone else asks. The host only gets a box once someone has asked.
@@ -957,7 +975,10 @@ function Questions({ event }: { event: Event }) {
   function submit() {
     const body = text.trim();
     if (!body) return;
-    requireAuth(() => send.mutate(body, { onSuccess: () => setText('') }));
+    requireAuth(() => send.mutate({ body, clientId }, { onSuccess: () => {
+      setText((current) => current.trim() === body ? '' : current);
+      setClientId(requestId());
+    } }));
   }
 
   return (
@@ -1005,7 +1026,7 @@ function Questions({ event }: { event: Event }) {
               accessibilityLabel={isHost ? 'Answer the questions' : 'Ask a question'}
               placeholder={isHost ? 'Write an answer' : 'Ask the host a question'}
               value={text}
-              onChangeText={setText}
+              onChangeText={(next) => { setText(next); setClientId(requestId()); }}
               onSubmitEditing={submit}
               maxLength={2000}
               style={{ flex: 1, borderRadius: 24, paddingHorizontal: 20 }}

@@ -23,10 +23,17 @@ export function splitPhone(value: string, fallback: string): { country: string; 
     const country = DIAL[fallback] === code ? fallback : (SHARED[code] ?? Object.keys(DIAL).find((c) => DIAL[c] === code));
     if (country) return { country, number: rest.trim() };
   }
-  return { country: fallback, number: v.slice(1) };
+  return { country: fallback, number: v };
 }
 
-export const joinPhone = (country: string, number: string) => (number.trim() ? `+${DIAL[country]} ${number.trim()}` : '');
+export function joinPhone(country: string, number: string) {
+  const value = number.trim().replace(/[(). -]/g, '');
+  if (!value) return '';
+  if (!value.startsWith('+')) return `+${DIAL[country]} ${value}`;
+  const parsed = splitPhone(value, country);
+  if (parsed.number.startsWith('+') || !parsed.number) return value;
+  return `+${DIAL[parsed.country]} ${parsed.number}`;
+}
 
 /**
  * A phone number with its country code picked from a list, so nobody has to
@@ -44,9 +51,9 @@ export function PhoneField({
   accessibilityLabel: string;
 }) {
   const t = useTheme();
-  const parsed = splitPhone(value, defaultCountry);
   // Remember the picked country even while the number is still empty.
   const [picked, setPicked] = useState<string | null>(null);
+  const parsed = splitPhone(value, picked ?? defaultCountry);
   const country = value.trim() ? parsed.country : (picked ?? parsed.country);
   const number = parsed.number;
   const [open, setOpen] = useState(false);
@@ -81,7 +88,7 @@ export function PhoneField({
         <ChevronDown size={14} color={t.text2} />
       </Pressable>
       <Input
-        style={{ flex: 1 }}
+        style={{ flex: 1, minWidth: 0, width: 0 }}
         accessibilityLabel={accessibilityLabel}
         placeholder="Phone number"
         keyboardType="phone-pad"

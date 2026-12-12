@@ -5,7 +5,7 @@ import { Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useUnreadCount } from '@/lib/api';
-import { useAuth, useRequireAuth } from '@/lib/auth';
+import { signOutFailed, useAuth, useRequireAuth } from '@/lib/auth';
 import { REGIONS } from '@/lib/catalog';
 import { contactUrl } from '@/lib/contact';
 import { setFilters, useFilters } from '@/lib/filters';
@@ -88,7 +88,7 @@ function AccountMenu() {
   const { profile, signOut } = useAuth();
   if (!profile) return null;
   const pick = (v: string) => {
-    if (v === 'out') signOut().then(() => router.navigate('/'));
+    if (v === 'out') signOut().then(() => router.navigate('/'), signOutFailed);
     else if (v === 'problem') Linking.openURL(contactUrl('Problem with Synoh'));
     else router.navigate(`/${v}` as never);
   };
@@ -137,17 +137,16 @@ export function TopBar({ title, tabTitle, back, right }: { title?: string; /** B
   const path = usePathname();
   const { userId, profile, ready } = useAuth();
   const requireAuth = useRequireAuth();
-  const host = () => requireAuth(() => router.push('/create'));
+  const host = () => requireAuth(() => router.push('/create'), 'create');
 
   if (wide) {
     // Floats over the top of the page. Only the controls take the pointer, so
     // the wheel still scrolls the page when it is over the empty parts.
     return (
       <View pointerEvents="box-none" style={[styles.wide, { backgroundColor: t.bg, borderBottomColor: t.border }]}>
-        <View style={{ flex: 1, maxWidth: 520 }}>
+        <View style={{ flex: 1, minWidth: 0, maxWidth: 520, marginRight: 'auto' }}>
           <SearchPill />
         </View>
-        <View style={{ flex: 1 }} pointerEvents="none" />
         {right}
         <BellButton />
         {path.startsWith('/create') ? null : <Button label="Host" icon={<Plus size={16} color={t.onPrimary} strokeWidth={2.6} />} onPress={host} />}

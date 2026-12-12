@@ -88,7 +88,10 @@ export function EventMap({ events, matchIds, activeId, style }: EventMapProps) {
   const moved = useRef(false);
   const [picked, setPicked] = useState<string | null>(null);
 
-  const groups = useMemo(() => groupByPlace(events), [events]);
+  const groups = useMemo(() => groupByPlace(events).map((group) => {
+    const hits = matchIds && group.events.filter((e) => matchIds.has(e.id));
+    return hits?.length ? { ...group, events: hits } : group;
+  }), [events, matchIds]);
   const matching = useMemo(() => groups.filter((g) => !matchIds || g.events.some((e) => matchIds.has(e.id))), [groups, matchIds]);
   const open = groups.find((g) => g.place.key === picked) ?? null;
   // The map looks at the treks that match, plus the few places closest to them so the

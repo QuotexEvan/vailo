@@ -99,7 +99,8 @@ function OtherReportRow({ report: r }: { report: OtherReport }) {
   const [note, setNote] = useState('');
   const busy = close.isPending || dismiss.isPending || removeMessage.isPending || ban.isPending;
   const error = close.error?.message ?? dismiss.error?.message ?? removeMessage.error?.message ?? ban.error?.message;
-  const what = r.target_type === 'event' ? `Trek "${r.event_title}" by ${r.subject_name}` : r.target_type === 'user' ? r.subject_name : `Message by ${r.subject_name}`;
+  const subject = r.subject_id;
+  const what = !subject ? `Unavailable ${r.target_type} · ${r.target_id}` : r.target_type === 'event' ? `Trek "${r.event_title}" by ${r.subject_name}` : r.target_type === 'user' ? r.subject_name : `Message by ${r.subject_name}`;
 
   return (
     <Card style={{ padding: space[5], gap: space[3] }}>
@@ -121,12 +122,12 @@ function OtherReportRow({ report: r }: { report: OtherReport }) {
       ) : null}
       <View style={{ flexDirection: 'row', gap: space[4], flexWrap: 'wrap' }}>
         {r.event_id ? <SmallLink href={`/t/${r.event_id}`} label="Open the trek" /> : null}
-        <SmallLink href={`/u/${r.subject_id}`} label={`See ${r.subject_name}'s profile`} />
+        {subject ? <SmallLink href={`/u/${subject}`} label={`See ${r.subject_name}'s profile`} /> : null}
       </View>
       <NoteInput value={note} onChange={setNote} placeholder="Note for the log. Needed for every action." />
       <ErrorNote message={error} />
       <View style={{ flexDirection: 'row', gap: space[2], flexWrap: 'wrap' }}>
-        {r.target_type === 'message' ? (
+        {subject && r.target_type === 'message' && Number.isSafeInteger(Number(r.target_id)) ? (
           <Button
             label="Remove message"
             size="sm"
@@ -137,20 +138,24 @@ function OtherReportRow({ report: r }: { report: OtherReport }) {
         ) : null}
         <Button label="Dealt with" size="sm" disabled={busy || !ok(note)} onPress={() => close.mutate({ reportId: r.report_id, note: note.trim() })} />
         <Button label="Dismiss" size="sm" variant="secondary" disabled={busy} onPress={() => dismiss.mutate({ reportId: r.report_id, note: note.trim() })} />
-        <Button
-          label={`Ban ${r.subject_name.split(' ')[0]} (safety)`}
-          size="sm"
-          variant="ghost"
-          disabled={busy || !ok(note)}
-          onPress={() => ban.mutate({ userId: r.subject_id, cause: 'safety', note: note.trim() })}
-        />
-        <Button
-          label="Ban (fraud)"
-          size="sm"
-          variant="ghost"
-          disabled={busy || !ok(note)}
-          onPress={() => ban.mutate({ userId: r.subject_id, cause: 'fraud', note: note.trim() })}
-        />
+        {subject && r.subject_name ? (
+          <>
+            <Button
+              label={`Ban ${r.subject_name.split(' ')[0]} (safety)`}
+              size="sm"
+              variant="ghost"
+              disabled={busy || !ok(note)}
+              onPress={() => ban.mutate({ userId: subject, cause: 'safety', note: note.trim() })}
+            />
+            <Button
+              label="Ban (fraud)"
+              size="sm"
+              variant="ghost"
+              disabled={busy || !ok(note)}
+              onPress={() => ban.mutate({ userId: subject, cause: 'fraud', note: note.trim() })}
+            />
+          </>
+        ) : null}
       </View>
     </Card>
   );
@@ -406,7 +411,7 @@ export function IdCards() {
     <>
       <QueueTitle
         title="Citizenship cards"
-        sub="Check the card is real and matches the person. The photo is deleted as soon as you decide. We keep only the result, you, the date and the last 4 characters."
+        sub="Check the card is real and matches the person. Confirm the photo is deleted after you decide. We keep only the result, you, the date and the last 4 characters."
       />
       <States loading={queue.isLoading} error={queue.error?.message} empty={queue.data?.length === 0} emptyText="No cards waiting." />
       {(queue.data ?? []).map((r) => (

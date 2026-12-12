@@ -78,8 +78,10 @@ function lookup(text: string): Place | null {
 
 /** Where to put an event on the map: its starting point if we know it, otherwise its region. */
 export function placeOf(event: Pick<Event, 'start_point' | 'route_key' | 'region'>): Place {
-  const found = lookup(event.start_point) ?? lookup(routeOf(event.route_key)?.start_point ?? '');
+  const found = lookup(event.start_point);
   if (found) return found;
+  const route = lookup(routeOf(event.route_key)?.start_point ?? '');
+  if (route) return { ...route, key: 'near:' + route.key, exact: false };
   const [lat, lng] = REGION_CENTRE[event.region] ?? REGION_CENTRE.other;
   return { key: `region:${event.region}`, name: event.start_point, lat, lng, exact: false };
 }

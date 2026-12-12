@@ -1,8 +1,6 @@
 -- Demo data for local development only. Never run this against production.
 
--- LOCAL DEVELOPMENT ONLY: mark every new account as verified, because no phone
--- or ID provider is set up yet. See supabase/migrations/20261130030000_who_can_join.sql.
-insert into public.dev_settings (key, value) values ('auto_verify', 'on');
+-- Demo badges are assigned explicitly below. Real sign-ups always start unverified.
 
 insert into auth.users
   (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -52,6 +50,9 @@ update public.profiles set multiday_treks = 1, max_altitude_m = 3210, fitness = 
 
 -- Private details: gender, Local or Visitor, emergency contact. Tom has no
 -- emergency contact yet, so he can't ask to join anything.
+update public.profiles set id_verified_at = now()
+where id in (select id from auth.users where email like '%@sathi.test' and id::text like 'a0000000-0000-4000-8000-%');
+
 update public.profile_private p set
   gender = v.gender, is_local = v.is_local,
   emergency_name = v.ec_name, emergency_relationship = v.ec_rel, emergency_phone = v.ec_phone, emergency_email = v.ec_email
@@ -168,11 +169,11 @@ update public.events set women_only = true, female_guide_only = true where id = 
 
 -- Feed demo posts
 insert into public.posts (user_id, image_url, caption, event_id, created_at) values
-  ('a0000000-0000-4000-8000-000000000001', 'art:everest-3', 'Base camp this morning. Clear sky, no wind, tea was still warm when we got there.', 'ebc12day', now() - interval '3 hours'),
-  ('a0000000-0000-4000-8000-000000000006', 'art:annapurna-2', 'Poon Hill at 5:40. Worth every one of the Ulleri steps.', 'poonhill', now() - interval '1 day'),
-  ('a0000000-0000-4000-8000-000000000003', 'art:langtang-2', 'Kyanjin Ri from last season. Looking for two more for December.', 'langtang', now() - interval '2 days'),
+  ('a0000000-0000-4000-8000-000000000001', 'art:everest-3', 'Base camp this morning. Clear sky, no wind, tea was still warm when we got there.', null, now() - interval '3 hours'),
+  ('a0000000-0000-4000-8000-000000000006', 'art:annapurna-2', 'Poon Hill at 5:40. Worth every one of the Ulleri steps.', null, now() - interval '1 day'),
+  ('a0000000-0000-4000-8000-000000000003', 'art:langtang-2', 'Kyanjin Ri from last season. Looking for two more for December.', null, now() - interval '2 days'),
   ('a0000000-0000-4000-8000-000000000002', 'art:manaslu-3', 'The bridge before Jagat. I did not look down.', null, now() - interval '4 days'),
-  ('a0000000-0000-4000-8000-000000000007', 'art:everest-1', 'Gokyo. The colour is real.', 'gokyo', now() - interval '6 days');
+  ('a0000000-0000-4000-8000-000000000007', 'art:everest-1', 'Gokyo. The colour is real.', null, now() - interval '6 days');
 insert into public.post_likes (post_id, user_id)
 select p.id, u.id from public.posts p join public.profiles u on u.name in ('Lena Vogel','Tom Hadley','Aiko Mori','Sofia Reyes') and u.id <> p.user_id and (p.id + ascii(u.name)) % 3 <> 0;
 insert into public.post_comments (post_id, user_id, body, created_at)
@@ -183,8 +184,8 @@ select p.id, 'a0000000-0000-4000-8000-000000000001', 'About -12 C in Gorak Shep.
 -- More tagged posts from people who were in the group, and older posts so
 -- the feed has more than one page.
 insert into public.posts (user_id, image_url, caption, event_id, created_at) values
-  ('a0000000-0000-4000-8000-000000000002', 'art:everest-2', 'Namche on the acclimatisation day. Bakery count: three.', 'ebc12day', now() - interval '5 hours'),
-  ('a0000000-0000-4000-8000-000000000005', 'art:annapurna-3', 'Rhododendrons on the way down to Ghandruk.', 'poonhill', now() - interval '26 hours');
+  ('a0000000-0000-4000-8000-000000000002', 'art:everest-2', 'Namche on the acclimatisation day. Bakery count: three.', null, now() - interval '5 hours'),
+  ('a0000000-0000-4000-8000-000000000005', 'art:annapurna-3', 'Rhododendrons on the way down to Ghandruk.', null, now() - interval '26 hours');
 insert into public.posts (user_id, image_url, caption, created_at)
 select
   (array['a0000000-0000-4000-8000-000000000002','a0000000-0000-4000-8000-000000000003','a0000000-0000-4000-8000-000000000005','a0000000-0000-4000-8000-000000000007'])[1 + n % 4]::uuid,

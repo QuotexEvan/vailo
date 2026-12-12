@@ -3,15 +3,16 @@ import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { clock, parseDay, shortDate, toDay, today } from '@/lib/format';
+import { requestId, type Outgoing } from '@/lib/api';
+import { clock, parseDay, shortDate, nepalDay, today } from '@/lib/format';
 import type { Message } from '@/lib/types';
 import { radius, space, useTheme } from '@/theme';
 
-import { Avatar, ErrorNote, Input, Loading, T } from './ui';
+import { Avatar, Button, ErrorNote, Input, Loading, T } from './ui';
 import { Tap } from './Motion';
 
 function dayLabel(iso: string) {
-  const day = toDay(new Date(iso));
+  const day = nepalDay(new Date(iso));
   if (day === today()) return 'Today';
   const diff = Math.round((parseDay(today()).getTime() - parseDay(day).getTime()) / 86400000);
   return diff === 1 ? 'Yesterday' : shortDate(day);
@@ -36,7 +37,7 @@ export function Chat({
   me: string;
   showNames: boolean;
   /** Rejects when the message wasn't saved, so the text can go back in the box. */
-  onSend: (body: string) => Promise<unknown>;
+  onSend: (body: Outgoing) => Promise<unknown>;
   error?: string | null;
   emptyText: string;
   /** Shown instead of the message box, for people who can't send here. */
@@ -47,17 +48,22 @@ export function Chat({
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [text, setText] = useState('');
 
-  async function submit() {
+  const [failed, setFailed] = useState<Outgoing[]>([]);
+
+  async function deliver(message: Outgoing) {
+    setFailed((rows) => rows.filter((row) => row.clientId !== message.clientId));
+    try {
+      await onSend(message);
+    } catch {
+      setFailed((rows) => [...rows.filter((row) => row.clientId !== message.clientId), message]);
+    }
+  }
+
+  function submit() {
     const body = text.trim();
-    // No waiting for the last one to land: each message shows at once and sends on its own.
     if (!body) return;
     setText('');
-    try {
-      await onSend(body);
-    } catch {
-      // Not sent (often no signal on the trail): put it back, after anything already put back or typed.
-      setText((now) => (now ? `${now} ${body}` : body));
-    }
+    void deliver({ body, clientId: requestId() });
   }
 
   return (
@@ -76,7 +82,7 @@ export function Chat({
           ) : null}
           {(messages ?? []).map((m, i) => {
             const prev = messages![i - 1];
-            const newDay = !prev || toDay(new Date(prev.created_at)) !== toDay(new Date(m.created_at));
+            const newDay = !prev || nepalDay(new Date(prev.created_at)) !== nepalDay(new Date(m.created_at));
             const grouped =
               !newDay &&
               prev.user_id === m.user_id &&
@@ -113,7 +119,14 @@ export function Chat({
 
       <View style={[styles.composer, { borderTopColor: t.border, backgroundColor: t.bg, paddingBottom: space[3] + insets.bottom }]}>
         <View style={{ width: '100%', maxWidth: 720, gap: 6 }}>
-          <ErrorNote message={error && /fetch|network/i.test(error) ? 'Not sent: no connection. Tap send to try again.' : error} />
+          {failed.map((message) => (
+            <View key={message.clientId} style={{ flexDirection: 'row', alignItems: 'center', gap: space[1] }}>
+              <T numberOfLines={2} style={{ flex: 1 }}>Unsent · {message.body}</T>
+              <Button size="sm" label="Retry" onPress={() => void deliver(message)} />
+              <Button size="sm" variant="ghost" label="Discard" onPress={() => setFailed((rows) => rows.filter((row) => row !== message))} />
+            </View>
+          ))}
+          <ErrorNote message={error && failed.length ? error : undefined} />
           {blocked ?? (
           <View style={{ flexDirection: 'row', gap: space[2], alignItems: 'flex-end' }}>
             <Input

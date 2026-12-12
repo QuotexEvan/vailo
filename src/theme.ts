@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { Platform, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 
 // White page, warm ink. Colour comes from the photographs and paintings, so the
@@ -36,8 +37,11 @@ export function useTheme(): Theme {
 }
 
 /** Tablet and desktop: side rail, search in the header, carousels with arrows. */
+const subscribe = () => () => {};
 export function useWide() {
-  return useWindowDimensions().width >= 900;
+  const { width } = useWindowDimensions();
+  // Match static HTML on the first client render, then use the actual viewport.
+  return useSyncExternalStore(subscribe, () => width >= 900, () => false);
 }
 
 /** Desktop web is zoomed in global.css; this is that factor. */
@@ -46,7 +50,8 @@ export const SCALE = 1.15;
 /** Window width in layout units: on zoomed desktop web there is less room than the window reports. */
 export function useLayoutWidth() {
   const { width } = useWindowDimensions();
-  return Platform.OS === 'web' && width >= 900 ? width / SCALE : width;
+  const wide = useWide();
+  return Platform.OS === 'web' && wide ? width / SCALE : width;
 }
 
 export const RAIL = 68;

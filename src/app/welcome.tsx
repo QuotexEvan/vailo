@@ -1,4 +1,4 @@
-import { Link, router, usePathname } from 'expo-router';
+import { Link, router, useLocalSearchParams, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import { Check } from '@/components/Icon';
 import { Enter } from '@/components/Motion';
 import { Button, Card, ErrorNote, Field, Input, Loading, T } from '@/components/ui';
 import { useAcceptTerms, useUpdatePrivate, useUpdateProfile } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { signOutFailed, useAuth } from '@/lib/auth';
 import type { Gender } from '@/lib/types';
 import { font, sans, space, useTheme, web } from '@/theme';
 
@@ -19,15 +19,17 @@ export default function Welcome() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const path = usePathname();
+  const { next } = useLocalSearchParams<{ next?: string }>();
   const { userId, profile, needsProfile, ready, email, suggestedName, signOut } = useAuth();
 
   // Nothing to set up: signed out, or the profile is already done.
   const leave = ready && path === '/welcome' && (!userId || !needsProfile);
   useEffect(() => {
     if (!leave) return;
-    if (router.canGoBack()) router.back();
+    if (userId && next === 'create') router.replace('/create');
+    else if (router.canGoBack()) router.back();
     else router.replace('/');
-  }, [leave]);
+  }, [leave, next, userId]);
 
   useEffect(() => {
     if (Platform.OS === 'web') document.title = 'Set up your profile · Synoh';
@@ -41,7 +43,7 @@ export default function Welcome() {
       <View style={{ width: '100%', maxWidth: 1360, paddingHorizontal: space[5], height: 60, flexDirection: 'row', alignItems: 'center' }}>
         <T style={[font.h2, { fontSize: 24, lineHeight: 28 }]}>synoh</T>
         <View style={{ flex: 1 }} />
-        <Button label="Sign out" size="sm" variant="ghost" style={{ alignSelf: 'center' }} onPress={signOut} />
+        <Button label="Sign out" size="sm" variant="ghost" style={{ alignSelf: 'center' }} onPress={() => signOut().catch(signOutFailed)} />
       </View>
       {!ready || !profile || !needsProfile ? (
         <Loading />

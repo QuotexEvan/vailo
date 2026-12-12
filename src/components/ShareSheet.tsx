@@ -126,14 +126,30 @@ export function ShareSheet({
   async function facebookGroup() {
     if (!codes) return;
     const url = facebookShare(codes.fb_group, event.id);
-    if (Platform.OS === 'web') window.open(url, '_blank', 'noopener,noreferrer');
-    else await Linking.openURL(url);
+    setError(null);
+    setStatus(null);
+    try {
+      if (Platform.OS === 'web') {
+        const tab = window.open('about:blank', '_blank');
+        if (!tab) throw new Error();
+        tab.opener = null;
+        tab.location.replace(url);
+      } else await Linking.openURL(url);
+    } catch {
+      setError('Could not open Facebook. Allow pop-ups or copy the link instead.');
+    }
   }
 
   async function copy() {
     if (!codes) return;
-    await Clipboard.setStringAsync(shareLink(codes.link, event.id));
-    setStatus('Link copied.');
+    setStatus(null);
+    setError(null);
+    try {
+      if (!(await Clipboard.setStringAsync(shareLink(codes.link, event.id)))) throw new Error();
+      setStatus('Link copied.');
+    } catch {
+      setError('Could not copy the link. Allow clipboard access and try again.');
+    }
   }
 
   async function more() {
@@ -143,8 +159,8 @@ export function ShareSheet({
     try {
       if (Platform.OS === 'web') await navigator.share({ title: event.title, text: `${event.title} on Synoh. Who's coming?`, url });
       else await Share.share({ message });
-    } catch {
-      // Closed the sheet.
+    } catch (error) {
+      if ((error as Error).name !== 'AbortError') setError('Sharing is unavailable. Try copying the link.');
     }
   }
 

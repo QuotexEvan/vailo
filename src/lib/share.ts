@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import { today } from './format';
+import { siteUrl, today } from './format';
 import { supabase } from './supabase';
 import type { Event } from './types';
 
@@ -22,8 +22,7 @@ export type ShareChannel = 'ig_story' | 'fb_story' | 'fb_group' | 'link' | 'othe
  */
 export function shareLink(code: string, eventId: string) {
   if (process.env.EXPO_PUBLIC_SHARE_URL) return `${BASE}/s/${code}`;
-  const site = (process.env.EXPO_PUBLIC_SITE_URL || (typeof window !== 'undefined' && window.location ? window.location.origin : '')).replace(/\/$/, '');
-  return site ? `${site}/t/${eventId}?via=${code}` : `${BASE}/s/${code}`;
+  return `${siteUrl()}/t/${eventId}?via=${code}`;
 }
 export const storyCard = (code: string) => `${BASE}/card/${code}.png`;
 export const facebookShare = (code: string, eventId: string) =>

@@ -21,19 +21,18 @@ import { Button, Empty, ErrorNote, T } from '@/components/ui';
 import { useEvents } from '@/lib/api';
 import { useAuth, useRequireAuth } from '@/lib/auth';
 import { DIFFICULTY, REGIONS, region as regionOf } from '@/lib/catalog';
-import { LENGTH, WHEN, clearFilters, isFiltering, matches, setFilters, useFilters } from '@/lib/filters';
+import { type Tag, LENGTH, WHEN, clearFilters, isFiltering, matches, setFilters, useFilters } from '@/lib/filters';
 import { eventState } from '@/lib/event';
 import { nearest } from '@/lib/places';
 import type { Difficulty, Region, Event } from '@/lib/types';
 import { HEADER, SCALE, font, pstyle, radius, space, useLayoutWidth, useTheme, useWide, web } from '@/theme';
 import { Enter, Skeleton, Tap, stagger } from '@/components/Motion';
 
-type Tag = 'all' | 'guide' | 'booked' | 'beginners' | 'women' | 'high' | 'flex';
 
 const TAGS: { id: Tag; label: string; icon: typeof Users; test: (t: Event) => boolean }[] = [
   { id: 'all', label: 'All', icon: Sparkles, test: () => true },
   { id: 'guide', label: 'Looking for a guide', icon: Users, test: (t) => t.guide_slot === 'open' },
-  { id: 'booked', label: 'Licensed guide', icon: BadgeCheck, test: (t) => t.guide_assignment?.guide.licence_status === 'verified' },
+  { id: 'booked', label: 'Licensed guide', icon: BadgeCheck, test: (t) => eventState(t, null).guideVerified },
   { id: 'beginners', label: 'Open to beginners', icon: Sparkles, test: (t) => t.min_level === 'new' },
   { id: 'women', label: 'Women only', icon: Users, test: (t) => t.women_only },
   { id: 'high', label: '4,000 m+', icon: Mountain, test: (t) => (t.max_altitude_m ?? 0) >= 4000 },
@@ -66,7 +65,7 @@ export default function Explore() {
   const { userId } = useAuth();
   const requireAuth = useRequireAuth();
   const f = useFilters();
-  const [tag, setTag] = useState<Tag>('all');
+  const { tag } = f;
   // The map: on a wide screen it sits beside any search; on a phone it swaps with the list.
   const [mapOpen, setMapOpen] = useState(false);
   const width = useLayoutWidth();
@@ -76,7 +75,7 @@ export default function Explore() {
   const filtering = isFiltering(f) || tag !== 'all';
   const showMap = hasMap && (wide ? filtering || mapOpen : mapOpen);
   const results = filtering || showMap;
-  const host = () => requireAuth(() => router.push('/create'));
+  const host = () => requireAuth(() => router.push('/create'), 'create');
 
   const shown = useMemo(() => {
     const test = TAGS.find((k) => k.id === tag)!.test;
@@ -95,11 +94,10 @@ export default function Explore() {
   // Treks the search left out, nearest first. They sit under the results and stay on the map,
   // so a search still shows what else is going on close by.
   const matchIds = useMemo(() => (filtering ? new Set(shown.map((e) => e.id)) : null), [filtering, shown]);
-  const nearby = useMemo(() => (filtering ? nearest(shown, all.filter((e) => !shown.includes(e))) : []), [filtering, shown, all]);
+  const nearby = useMemo(() => (filtering ? nearest(shown, all.filter((e) => !matchIds?.has(e.id))) : []), [filtering, shown, all, matchIds]);
 
   const reset = () => {
     clearFilters();
-    setTag('all');
     setMapOpen(false);
   };
 
@@ -145,7 +143,7 @@ export default function Explore() {
         <View style={[styles.filterRow, { marginTop: results ? 0 : space[4], flexWrap: wide ? 'nowrap' : 'wrap' }]}>
           <HintScroll style={wide ? { flexGrow: 0, flexShrink: 1 } : { width: '100%' }}>
             {TAGS.map((k) => (
-              <Tab key={k.id} label={k.label} on={tag === k.id} onPress={() => setTag(k.id)} icon={<k.icon size={17} color={tag === k.id ? t.onPrimary : t.text} />} />
+              <Tab key={k.id} label={k.label} on={tag === k.id} onPress={() => setFilters({ tag: k.id })} icon={<k.icon size={17} color={tag === k.id ? t.onPrimary : t.text} />} />
             ))}
           </HintScroll>
           {/* On a phone this row takes the full width so it can scroll; on desktop it stays put beside the tags. */}

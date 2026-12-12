@@ -33,7 +33,7 @@ export default function ChatScreen() {
   }, [ready, userId]);
 
   if (!userId) return <Loading />;
-  return kind === 'dm' ? <DirectChat me={userId} other={id} /> : <GroupChat me={userId} eventId={id} />;
+  return kind === 'dm' ? <DirectChat key={userId + id} me={userId} other={id} /> : <GroupChat key={userId + id} me={userId} eventId={id} />;
 }
 
 function GroupChat({ me, eventId }: { me: string; eventId: string }) {
@@ -86,7 +86,7 @@ function GroupChat({ me, eventId }: { me: string; eventId: string }) {
               {event.data.title}
             </T>
             <T v="small" tone="text2">
-              {compactRange(event.data.start_date, event.data.end_date)} · {going.length} in the group
+              {event.data.status === 'cancelled' ? 'Cancelled · Chat remains open' : `${compactRange(event.data.start_date, event.data.end_date)} · ${going.length} in the group`}
             </T>
           </View>
         </Pressable>

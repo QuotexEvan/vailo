@@ -7,7 +7,7 @@ import type { Event, EventEdit, JoinRequest, NewEvent, RequestStatus } from './t
  * has run out.
  */
 export function requestStatus(r: JoinRequest, event: Pick<Event, 'start_date'>): RequestStatus {
-  if (r.status === 'pending' && r.expires_at && r.expires_at <= new Date().toISOString()) return 'expired';
+  if (r.status === 'pending' && r.expires_at && Date.parse(r.expires_at) <= Date.now()) return 'expired';
   if (r.status === 'waitlisted' && event.start_date <= today()) return 'expired';
   return r.status;
 }
@@ -19,12 +19,15 @@ export function hoursLeft(r: JoinRequest) {
 }
 
 /** Hours left to reconfirm: 24 from the ask. Null when the ask time is unknown. */
-export function reconfirmHoursLeft(askedAt: string | null | undefined) {
+export function reconfirmHoursLeft(askedAt: string | null | undefined, departure?: string) {
   if (!askedAt) return null;
-  return Math.max(0, Math.ceil(24 - (Date.now() - new Date(askedAt).getTime()) / 3600000));
+  const start = departure ? Date.parse(departure + 'T00:00:00+05:45') : Infinity;
+  const due = Math.min(Date.parse(askedAt) + 86_400_000, start);
+  return Math.max(0, Math.ceil((due - Date.now()) / 3600000));
 }
 
 export function timeLeftLabel(hours: number) {
+  if (hours <= 0) return 'Deadline passed';
   if (hours <= 1) return 'less than an hour';
   if (hours < 24) return `${hours} hours`;
   const days = Math.floor(hours / 24);
@@ -139,6 +142,11 @@ export function describeEdit(event: Event, next: NewEvent) {
   if (next.start_date !== event.start_date || next.end_date !== event.end_date) big.push('the dates');
   if (next.region !== event.region || next.route_key !== event.route_key) big.push('the route');
   if (next.women_only !== event.women_only) big.push(next.women_only ? 'making it women only' : 'opening it to everyone');
-  if (next.budget_usd != null && next.budget_usd > (event.budget_usd ?? 0) * 1.1) big.push('the rough cost going up by more than 10%');
+  const members = event.memberships.filter((m) => m.status === 'going' && m.user_id !== event.host_id);
+  const baselines = members.length ? members.map((m) => m.agreed_budget_usd ?? 0) : [event.budget_usd ?? 0];
+  const price = next.budget_usd;
+  if (price != null && price > (event.budget_usd ?? 0) && baselines.some((n) => price * 10 > n * 11)) {
+    big.push('the rough cost going up by more than 10% from an agreed price');
+  }
   return { changes, big, changed: Object.keys(changes).length > 0 };
 }

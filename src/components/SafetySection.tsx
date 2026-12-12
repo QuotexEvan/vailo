@@ -1,13 +1,13 @@
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Check, Link2 } from '@/components/Icon';
 import { Avatar, Button, Card, ErrorNote, Input, SectionTitle, T } from '@/components/ui';
 import { useCheckIn, useCheckIns, useGroupMedical, useMyStatusToken } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { eventState } from '@/lib/event';
-import { addDays, clock, timeAgo, today } from '@/lib/format';
+import { siteUrl, addDays, clock, timeAgo, today } from '@/lib/format';
 import type { CheckIn, Event } from '@/lib/types';
 import { radius, space, useTheme } from '@/theme';
 
@@ -20,7 +20,7 @@ export function ago(iso: string) {
 }
 
 export function statusUrl(token: string) {
-  return `${Platform.OS === 'web' ? window.location.origin : 'https://vailo.app'}/status/${token}`;
+  return `${siteUrl()}/status/${token}`;
 }
 
 /** "checked in by Pasang (guide)" or "checked in themselves". */
@@ -37,7 +37,7 @@ export function byLine(c: { by_role: CheckIn['by_role']; by_name?: string | null
 export function SafetySection({ event }: { event: Event }) {
   const { userId } = useAuth();
   const s = eventState(event, userId);
-  const onTrek = s.isHost || s.isGoing || s.isGuide;
+  const onTrek = s.isHost || s.isGoing || s.guideInChat;
   const day = today();
   const checkInsOpen = day >= event.start_date && day <= addDays(event.end_date, 1);
   const medicalOpen = day >= addDays(event.start_date, -3) && day <= event.end_date;
@@ -51,7 +51,7 @@ export function SafetySection({ event }: { event: Event }) {
       <View style={{ gap: space[4] }}>
         {checkInsOpen ? <CheckIns event={event} /> : null}
         {linkOpen && !s.isGuide ? <StatusLink eventId={event.id} /> : null}
-        {medicalOpen && (s.isHost || s.guideInChat) ? <GroupMedical eventId={event.id} /> : null}
+        {medicalOpen && (s.isHost || s.guideInChat) ? <GroupMedical key={userId + event.id} eventId={event.id} /> : null}
       </View>
     </View>
   );
@@ -68,7 +68,13 @@ function CheckIns({ event }: { event: Event }) {
   // Latest check-in for each person in the group.
   const latest = new Map<string, CheckIn>();
   for (const c of list.data ?? []) if (!latest.has(c.user_id)) latest.set(c.user_id, c);
-  const names = new Map(s.going.map((m) => [m.user_id, m.profile.name.split(' ')[0]]));
+  const people: { user_id: string; profile: { id: string; name: string; avatar_url: string | null } }[] = [...s.going];
+  const guide = event.guide_assignment?.guide;
+  if (guide?.profile_id && guide.licence_status === 'verified' && !guide.suspended_at &&
+      !people.some((p) => p.user_id === guide.profile_id)) {
+    people.push({ user_id: guide.profile_id, profile: { id: guide.profile_id, name: guide.name, avatar_url: null } });
+  }
+  const names = new Map(people.map((m) => [m.user_id, m.profile.name.split(' ')[0]]));
   const mine = userId ? latest.get(userId) : undefined;
 
   return (
@@ -96,9 +102,9 @@ function CheckIns({ event }: { event: Event }) {
         ) : null}
       </View>
       <ErrorNote message={checkIn.error?.message} />
-      {s.going.length > 1 ? (
+      {people.length > 1 ? (
         <View style={{ gap: space[2], marginTop: space[2] }}>
-          {s.going.map((m) => {
+          {people.map((m) => {
             const c = latest.get(m.user_id);
             return (
               <View key={m.user_id} style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
@@ -126,13 +132,14 @@ function StatusLink({ eventId }: { eventId: string }) {
   const t = useTheme();
   const token = useMyStatusToken(eventId, true);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState<string>();
   const link = token.data ? statusUrl(token.data) : null;
 
   return (
     <Card style={{ padding: space[4], gap: space[2] }}>
       <T v="strong">Your status link</T>
       <T v="small" tone="text2">
-        We email it to your emergency contact with the plan. It shows your latest check-in, and never your phone number. Anyone with the link can see it.
+        We email it to your emergency contact with the plan. It shows your latest check-in, and never your phone number. Anyone with the link can see it until you leave or the day after the trek ends.
       </T>
       <Button
         label={copied ? 'Copied' : 'Copy status link'}
@@ -143,12 +150,18 @@ function StatusLink({ eventId }: { eventId: string }) {
         disabled={!link}
         onPress={async () => {
           if (!link) return;
-          await Clipboard.setStringAsync(link);
+          setCopyError(undefined);
+          try {
+            if (!(await Clipboard.setStringAsync(link))) throw new Error();
+          } catch {
+            setCopyError('Could not copy the link. Allow clipboard access and try again.');
+            return;
+          }
           setCopied(true);
           setTimeout(() => setCopied(false), 1800);
         }}
       />
-      <ErrorNote message={token.error?.message} />
+      <ErrorNote message={copyError ?? token.error?.message} />
     </Card>
   );
 }

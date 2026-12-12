@@ -6,15 +6,18 @@ import type { Difficulty, Region, Event } from './types';
 export type When = 'any' | 'week' | 'next' | 'month' | 'later';
 export type Length = 'any' | 'day' | 'short' | 'long';
 
+export type Tag = 'all' | 'guide' | 'booked' | 'beginners' | 'women' | 'high' | 'flex';
+
 export type Filters = {
   q: string;
+  tag: Tag;
   region: Region | 'all';
   when: When;
   length: Length;
   level: Difficulty | 'any';
 };
 
-const EMPTY: Filters = { q: '', region: 'all', when: 'any', length: 'any', level: 'any' };
+const EMPTY: Filters = { tag: 'all', q: '', region: 'all', when: 'any', length: 'any', level: 'any' };
 
 // One small store shared by the header search and the explore page, so typing
 // in the header filters the list without touching the URL on every keystroke.

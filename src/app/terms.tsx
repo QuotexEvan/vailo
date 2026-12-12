@@ -33,7 +33,7 @@ export default function Terms() {
         Costs shown on a trek are the host's rough estimate. Any money that changes hands is between the people involved. Synoh is not a party to it and cannot get it back for you.
       </Block>
       <Block title="No-shows and penalties">
-        Three days before a trek starts we ask you to confirm you are coming. If you do not answer within 24 hours, your place is released. Not turning up, or dropping out after you confirmed, can be recorded against your account. Repeated cases lead to a warning, then a 30-day block, then a ban. We can also remove an account straight away for safety or fraud. You can appeal each decision once.
+        Three days before a trek starts we ask you to confirm you are coming. Confirm within 24 hours or before midnight in Nepal at the start of departure day, whichever comes first. Otherwise your place is released. Not turning up, or dropping out after you confirmed, can be recorded against your account. Repeated cases lead to a warning, then a 30-day block, then a ban. We can also remove an account straight away for safety or fraud. You can appeal each decision once.
       </Block>
       <Block title="What you post">
         Your photos, messages and reviews stay yours. By posting them you allow Synoh to show them to other members inside the app. We can remove anything that breaks these rules, and you can report anything you think does.

@@ -26,7 +26,7 @@ import { TopBar } from '@/components/TopBar';
 import { Page } from '@/components/Page';
 import { Button, Card, ErrorNote, Field, Input, Loading, SectionTitle, T } from '@/components/ui';
 import { hasEmergencyContact, useHostedEvents, useMyPrivate, useUpdatePrivate, useUpdateProfile } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
+import { signOutFailed, useAuth } from '@/lib/auth';
 import type { Gender, Profile, ProfilePrivate } from '@/lib/types';
 import { space, useTheme, web } from '@/theme';
 
@@ -79,7 +79,7 @@ export default function MyProfile() {
               </T>
               <T v="strong">{email}</T>
             </Card>
-            <Button label="Sign out" variant="destructive" onPress={signOut} full />
+            <Button label="Sign out" variant="destructive" onPress={() => signOut().catch(signOutFailed)} full />
           </View>
         )}
       </Page>

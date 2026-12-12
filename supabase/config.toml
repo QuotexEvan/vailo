@@ -434,3 +434,7 @@ enabled = true
 [functions.share]
 verify_jwt = false
 static_files = ["./functions/share/fonts/*", "./functions/share/photos/*.jpg"]
+
+[functions.cleanup-post-photos]
+# The function verifies a dedicated bearer secret stored in Vault.
+verify_jwt = false

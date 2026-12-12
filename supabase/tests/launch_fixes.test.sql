@@ -108,7 +108,8 @@ update sanctions set lifted_at = now() where user_id = 'a0000000-0000-4000-8000-
 -- Put request 2 back to pending, in case the step above let it through.
 update join_requests set status = 'pending', decided_at = null where id = 2;
 delete from memberships where event_id = 'mardi' and user_id = 'a0000000-0000-4000-8000-000000000004';
-update events set start_date = current_date where id = 'mardi';
+-- Keep this one-day fixture free of the host's other commitments.
+update events set start_date = current_date, end_date = current_date where id = 'mardi';
 select set_config('request.jwt.claims', '{"sub":"a0000000-0000-4000-8000-000000000005","role":"authenticated"}', true);
 set local role authenticated;
 select throws_ok($$select respond_to_request(2, true)$$, 'P0001', 'This trek has already started',

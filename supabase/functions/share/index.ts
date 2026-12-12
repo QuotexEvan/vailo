@@ -10,16 +10,19 @@
 //       sharer is going on the Event, the card says so.
 //
 // Env: SHARE_BASE_URL is where /s/ links are reachable from outside (the
-// printed link uses it), APP_URL is the website. Both have local defaults.
+// printed link uses it), APP_URL is the website. Local defaults only apply inside local Supabase.
 
 import { createClient } from 'npm:@supabase/supabase-js@2.86.0';
 import satori from 'npm:satori@0.63.2';
 import { initWasm, Resvg } from 'npm:@resvg/resvg-wasm@2.6.2';
 
+import { fetchCover } from './cover.ts';
 import { cardElement, type CardData, type CardSize, SIZES } from './card.ts';
 
-const SHARE_BASE = (Deno.env.get('SHARE_BASE_URL') || 'http://127.0.0.1:54321/functions/v1/share').replace(/\/$/, '');
-const APP_URL = (Deno.env.get('APP_URL') || 'http://localhost:8081').replace(/\/$/, '');
+const PROJECT = Deno.env.get('SUPABASE_URL')!;
+const local = ['localhost', '127.0.0.1', 'kong'].includes(new URL(PROJECT).hostname);
+const SHARE_BASE = (Deno.env.get('SHARE_BASE_URL') || (local ? 'http://127.0.0.1:54321' : PROJECT) + '/functions/v1/share').replace(/\/$/, '');
+const APP_URL = (Deno.env.get('APP_URL') || (local ? 'http://localhost:8081' : 'https://synoh.app')).replace(/\/$/, '');
 const KEY = /^[a-z0-9-]{3,40}$/;
 const BOTS = /bot|crawl|spider|facebookexternalhit|facebookcatalog|meta-externalagent|whatsapp|telegram|slack|discord|twitter|linkedin|preview|embed/i;
 
@@ -188,10 +191,10 @@ async function photo(region: string, seed: number, url: string | null): Promise<
   if (url?.startsWith('art:')) key = url.slice(4);
   else if (url) {
     try {
-      const res = await fetch(url);
-      if (res.ok) return dataUrl(new Uint8Array(await res.arrayBuffer()), res.headers.get('content-type') ?? 'image/jpeg');
-    } catch (e) {
-      console.error('cover fetch failed', e);
+      const image = await fetchCover(url, PROJECT);
+      if (image) return dataUrl(image.bytes, image.type);
+    } catch {
+      // Invalid, oversized or unavailable covers fall back to the bundled region art.
     }
   }
   if (!key || !LIBRARY.includes(key)) {

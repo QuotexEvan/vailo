@@ -48,7 +48,7 @@ export function Rail() {
         {item('Explore', 'globe', path === '/', go('index', '/'))}
         {userId ? item('Feed', 'camera', path === '/feed', go('feed', '/feed')) : null}
         {userId ? item('My treks', 'map', path.startsWith('/trips'), go('trips', '/trips')) : null}
-        {item('Host', 'flag', path.startsWith('/create'), () => requireAuth(() => router.push('/create')))}
+        {item('Host', 'flag', path.startsWith('/create'), () => requireAuth(() => router.push('/create'), 'create'))}
         {userId ? item('Messages', 'chat', path.startsWith('/inbox') || path.startsWith('/chat'), go('inbox', '/inbox')) : null}
       </View>
       <View style={{ flex: 1 }} />

@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from '@/components/Icon';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { parseDay, toDay, today } from '@/lib/format';
+import { addDays, parseDay, toDay, today } from '@/lib/format';
 import { sans, useTheme } from '@/theme';
 
 import { T } from './ui';
@@ -25,7 +25,7 @@ export function Calendar({
   onChange: (start: string, end: string) => void;
 }) {
   const t = useTheme();
-  const first = today();
+  const first = addDays(today(), 1);
   const [cursor, setCursor] = useState(() => {
     const d = parseDay(start ?? first);
     return { y: d.getFullYear(), m: d.getMonth() };
