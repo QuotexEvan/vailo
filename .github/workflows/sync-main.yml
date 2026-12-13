@@ -1,0 +1,27 @@
+# Keeps this fork's main identical to Desmosy/vailo's main.
+# Vercel project `synoh` deploys production from this fork's main,
+# so every merge upstream reaches synoh.app within ~15 minutes.
+# Lives on the fork's default branch (fork-sync) because scheduled
+# workflows only run there; main itself stays an exact mirror.
+name: Sync main from Desmosy/vailo
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fast-forward main from upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/merge-upstream" -f branch=main
