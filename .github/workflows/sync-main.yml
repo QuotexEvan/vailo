@@ -1,13 +1,13 @@
 # Keeps this fork's main identical to Desmosy/vailo's main.
 # Vercel project `synoh` deploys production from this fork's main,
-# so every merge upstream reaches synoh.app within ~15 minutes.
+# so every merge upstream reaches synoh.app within ~5 minutes (GitHub may start scheduled runs late).
 # Lives on the fork's default branch (fork-sync) because scheduled
 # workflows only run there; main itself stays an exact mirror.
 name: Sync main from Desmosy/vailo
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
