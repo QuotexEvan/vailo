@@ -1,13 +1,15 @@
-# Keeps this fork's main identical to Desmosy/vailo's main.
-# Vercel project `synoh` deploys production from this fork's main,
-# so every merge upstream reaches synoh.app within ~5 minutes (GitHub may start scheduled runs late).
+# Keeps this fork's main identical to Desmosy/vailo's main, then deploys it.
+# Vercel project `synoh` deploys production from this fork's main.
+# The merge-upstream API moves main without a push event, so Vercel never
+# hears about it; the job calls a Vercel deploy hook (secret VERCEL_DEPLOY_HOOK)
+# whenever main actually changed.
 # Lives on the fork's default branch (fork-sync) because scheduled
 # workflows only run there; main itself stays an exact mirror.
 name: Sync main from Desmosy/vailo
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "2-59/5 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -22,6 +24,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Fast-forward main from upstream
+        id: sync
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/${{ github.repository }}/merge-upstream" -f branch=main
+        run: |
+          before=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          gh api -X POST "repos/${{ github.repository }}/merge-upstream" -f branch=main
+          after=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          echo "before=$before after=$after"
+          echo "changed=$([ "$before" != "$after" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Vercel
+        if: steps.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: curl -fsS -X POST "$HOOK"
